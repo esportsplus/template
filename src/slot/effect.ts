@@ -217,12 +217,18 @@ class EffectSlot implements Slot {
                 value = String(value);
             }
 
+            // Setting nodeValue queues a mutation even when the text is identical, so a rerun that lands on the text
+            // already shown is compared against what this slot last wrote, without reading the DOM.
             if (textnode) {
-                textnode.nodeValue = value as string;
+                if (value !== this.value) {
+                    textnode.nodeValue = value as string;
+                }
             }
             else {
                 textnode = this.textnode = text(value as string);
             }
+
+            this.value = value;
 
             if (textnode.parentNode === null) {
                 insert(anchor, mode, textnode);
@@ -246,6 +252,8 @@ class EffectSlot implements Slot {
                 (textnode as ChildNode).remove();
                 this.textnode = null;
             }
+
+            this.value = null;
 
             if (head) {
                 this.content = claim(fragment);

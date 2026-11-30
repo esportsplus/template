@@ -178,6 +178,16 @@ describe('slot/EffectSlot', () => {
     });
 
     describe('text node reuse', () => {
+        let observer: MutationObserver;
+
+        beforeEach(() => {
+            observer = new MutationObserver(() => {});
+        });
+
+        afterEach(() => {
+            observer.disconnect();
+        });
+
         it('creates text node for string value', () => {
             let slot = new EffectSlot(anchor, () => 'Hello');
 
@@ -194,6 +204,67 @@ describe('slot/EffectSlot', () => {
 
             expect(slot.textnode).toBe(textnode);
             expect(slot.textnode?.nodeValue).toBe('Second');
+        });
+
+        it('leaves the text node alone when the value is unchanged', () => {
+            let slot = new EffectSlot(anchor, () => 'Same');
+
+            observer.observe(container, { characterData: true, subtree: true });
+            slot.update('Same');
+
+            expect(observer.takeRecords()).toHaveLength(0);
+            expect(slot.textnode?.nodeValue).toBe('Same');
+
+            slot.update('Changed');
+
+            expect(observer.takeRecords()).toHaveLength(1);
+            expect(slot.textnode?.nodeValue).toBe('Changed');
+        });
+
+        it('compares numbers by the text they render', () => {
+            let slot = new EffectSlot(anchor, () => 7);
+
+            observer.observe(container, { characterData: true, subtree: true });
+            slot.update('7');
+
+            expect(observer.takeRecords()).toHaveLength(0);
+        });
+
+        it('skips the write when a rerun lands on the same text', () => {
+            let tick = signal(0);
+
+            root(() => {
+                new EffectSlot(anchor, () => read(tick) < 10 ? 'low' : 'high');
+            });
+
+            observer.observe(container, { characterData: true, subtree: true });
+
+            write(tick, 1);
+            flush();
+            write(tick, 2);
+            flush();
+
+            expect(observer.takeRecords()).toHaveLength(0);
+            expect(container.textContent).toBe('low');
+
+            write(tick, 10);
+            flush();
+
+            expect(observer.takeRecords()).toHaveLength(1);
+            expect(container.textContent).toBe('high');
+        });
+
+        it('writes text shown again after a template replaced it', () => {
+            let slot = new EffectSlot(anchor, () => 'text'),
+                span = document.createElement('span');
+
+            slot.update(span);
+
+            expect(container.textContent).toBe('');
+
+            slot.update('text');
+
+            expect(container.textContent).toBe('text');
         });
     });
 
