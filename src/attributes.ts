@@ -25,9 +25,11 @@ type ListState = {
     static: string;
 };
 
-// What one reactive list part alone reads: the value of its last run and the tokens it put in the list
+// What one reactive list part alone reads: the value of its last run, the list it writes (a list keeps its state
+// for good once it has one) and the tokens it put in it
 type Part = {
     raw: unknown;
+    state: ListState | null;
     tokens: string[] | null;
 };
 
@@ -98,6 +100,17 @@ function collect(name: string, delimiter: string, value: unknown, into: string[]
     }
 
     if (typeof value === 'string') {
+        // One token at most: the common case, taken without the array a split makes
+        if (value.indexOf(delimiter) === -1) {
+            let part = value.trim();
+
+            if (part !== '') {
+                into.push(part);
+            }
+
+            return;
+        }
+
         let parts = value.split(delimiter);
 
         for (let i = 0, n = parts.length; i < n; i++) {
@@ -149,11 +162,11 @@ function list(ctx: Context, element: Element, part: Part | null, name: string, v
     }
 
     let changed = false,
-        delimiter = ATTRIBUTE_DELIMITERS[name],
-        listState = state(ctx, element, name);
+        delimiter = ATTRIBUTE_DELIMITERS[name];
 
     if (part === null) {
-        let tokens: string[] = [];
+        let listState = state(ctx, element, name),
+            tokens: string[] = [];
 
         collect(name, delimiter, value, tokens);
         changed = tokens.length > 0;
@@ -161,7 +174,7 @@ function list(ctx: Context, element: Element, part: Part | null, name: string, v
     }
     // An array or object is diffed whole each run: it may be the same instance with new contents
     else if (typeof value === 'object' || part.raw !== value) {
-        let dynamic = listState.dynamic,
+        let dynamic = (part.state ??= state(ctx, element, name)).dynamic,
             previous = part.tokens,
             tokens: string[] = [];
 
@@ -245,7 +258,7 @@ function property(ctx: Context | null, name: string, value: unknown) {
 function reactive(ctx: Context, element: Element, name: string, value: unknown, batch: Batch | null) {
     let mounted = false,
         node: Computed<unknown>,
-        part: Part | null = name === 'class' || name === 'style' ? { raw: undefined, tokens: null } : null,
+        part: Part | null = name === 'class' || name === 'style' ? { raw: undefined, state: null, tokens: null } : null,
         slot: Slot | null = null,
         within = owner();
 
@@ -273,7 +286,7 @@ function reactive(ctx: Context, element: Element, name: string, value: unknown, 
                 batch.changed = true;
             }
             else {
-                rewrite(ctx, element, name, previous, part.tokens!);
+                rewrite(element, part.state!, name, previous, part.tokens!);
             }
 
             return;
@@ -300,9 +313,7 @@ function reactive(ctx: Context, element: Element, name: string, value: unknown, 
 // Writes a list after one part's rerun changed it from 'previous' to 'tokens'. A style part whose change keeps every
 // declaration's name, where no other writer declares those names, sets just the changed values: the store still
 // records every writer's declarations, and the next whole write joins them all.
-function rewrite(ctx: Context, element: Element, name: string, previous: string[] | null, tokens: string[]) {
-    let listState = ctx.store![name] as ListState;
-
+function rewrite(element: Element, listState: ListState, name: string, previous: string[] | null, tokens: string[]) {
     if (name === 'style' && previous !== null && previous.length === tokens.length) {
         let declared = true,
             style = element.style;
