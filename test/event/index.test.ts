@@ -335,6 +335,40 @@ describe('event/index', () => {
 
             expect(entered).toBe(true);
         });
+
+        it('routes a key the same way every time it is bound', () => {
+            let calls: string[] = [];
+
+            for (let i = 0; i < 3; i++) {
+                let button = create('button'),
+                    input = create('input');
+
+                container.append(button, input);
+                runtime(button, 'onclick', () => { calls.push('click ' + i); });
+                runtime(button, 'onceKeydown', () => { calls.push('keydown ' + i); });
+                runtime(input, 'onFocus', () => { calls.push('focus ' + i); });
+
+                button.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+                button.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true }));
+                button.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true }));
+                input.dispatchEvent(new Event('focus'));
+            }
+
+            expect(calls).toEqual([
+                'click 0', 'keydown 0', 'focus 0',
+                'click 1', 'keydown 1', 'focus 1',
+                'click 2', 'keydown 2', 'focus 2'
+            ]);
+        });
+
+        it('rejects a key that is not an attribute every time it is bound', () => {
+            let element = create('div');
+
+            for (let i = 0; i < 2; i++) {
+                expect(() => runtime(element, 'on', (() => {}) as never)).toThrow(/is not an attribute/);
+                expect(() => runtime(element, 'onactiveclick', (() => {}) as never)).toThrow(/is not an event attribute/);
+            }
+        });
     });
 
     describe('event delegation storage', () => {
