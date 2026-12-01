@@ -233,7 +233,8 @@ const feed = (posts: Post[]) =>
 
 The scroller is the nearest ancestor with `overflow-y: auto` or `scroll`, or the window.
 The one option is `anchor`. The default `'start'` is a feed: the list opens at the top and
-appends never move the viewport. `'end'` is a chat: the list opens at the last row, follows
+appends never move the viewport. Rows added above hold the rows being read still, and a reader
+at the top stays there and sees them arrive. `'end'` is a chat: the list opens at the last row, follows
 appends while the reader is at the end, releases as soon as the reader scrolls up, and
 re-engages when they return to the end.
 

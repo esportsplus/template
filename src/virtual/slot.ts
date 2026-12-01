@@ -290,6 +290,12 @@ class VirtualSlot<T> implements Slot {
             this.dirty = true;
         }
 
+        // A feed reader at the top stays there and sees rows added above arrive; anywhere else the viewport follows
+        // the rows it was showing
+        if (!this.anchored && this.offset < 1) {
+            return;
+        }
+
         this.jump += this.top() - before;
     }
 

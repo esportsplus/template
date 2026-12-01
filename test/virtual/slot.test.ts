@@ -556,6 +556,43 @@ describe('virtual/VirtualSlot', () => {
             expect(rows().length).toBe(0);
         });
 
+        it('stays at the top when rows are added above a reader at the top', async () => {
+            let slot = setup(Array.from({ length: 100 }, (_, i) => i));
+
+            await flush();
+
+            deliver([[scroller, 200], ...rows().map((row) => [row, 100] as [Element, number])]);
+            await flush();
+
+            array.unshift(-2, -1);
+            await flush();
+
+            expect(scroller.scrollTop).toBe(0);
+            expect(slot.range[0]).toBe(0);
+            expect(indexes()[0]).toBe(-2);
+        });
+
+        it('holds the rows in view when rows are added above a reader scrolled down', async () => {
+            setup(Array.from({ length: 100 }, (_, i) => i));
+
+            await flush();
+
+            deliver([[scroller, 200], ...rows().map((row) => [row, 100] as [Element, number])]);
+            await flush();
+
+            scroll(2000);
+            deliver(rows().map((row) => [row, 100] as [Element, number]));
+            await flush();
+
+            let shown = indexes();
+
+            array.unshift(-2, -1);
+            await flush();
+
+            expect(scroller.scrollTop).toBe(2000 + 2 * 100);
+            expect(indexes()).toEqual(shown);
+        });
+
         it('keeps the same row elements when a splice lands above the window', async () => {
             setup(Array.from({ length: 100 }, (_, i) => i));
 
