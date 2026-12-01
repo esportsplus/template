@@ -264,6 +264,12 @@ const findTemplateArtifacts = async (sourceFile: ts.SourceFile, checker?: ts.Che
         syntactic(sourceFile, artifacts.sites);
     }
 
+    // What the walk collects besides calls and templates (themselves only found through a site) is read by
+    // their lowering alone
+    if (artifacts.sites.size === 0) {
+        return artifacts;
+    }
+
     visit(sourceFile, 0, artifacts);
 
     artifacts.templates.sort(byDepthThenStart);
