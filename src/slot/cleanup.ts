@@ -56,12 +56,18 @@ let compactAt = 1024,
     orphans: Orphan[] = [],
     // The effect each queued slot's guard paused, resumed if the slot is back in the document by the end of the task
     parked = new Map<Slot, Owner>(),
+    // The place of each node in 'orphans'
+    positions = new Map<Orphan, number>(),
     scheduled = false,
     // The slot whose content each owner builds: an owner's slot is the parent of every slot made within it
     slots = new WeakMap<Owner, Slot>(),
     sweeping = false,
     tracked: Slot[] = [];
 
+
+function ascending(a: number, b: number): number {
+    return a - b;
+}
 
 function climb(slot: Slot): Slot | null {
     if (slot.disposed || slot.anchor.isConnected) {
@@ -144,6 +150,48 @@ function heals() {
     report(errors);
 }
 
+// The places in 'orphans' of the nodes inside 'content', ascending. Walking the content visits each node inside it,
+// shadow roots and template contents aside as contains() leaves them; past as many nodes as are pending, testing each
+// pending node is cheaper.
+function inside(content: Node): number[] {
+    let budget = orphans.length,
+        found: number[] = [],
+        node: Node = content;
+
+    while (budget-- > 0) {
+        let at = positions.get(node as Orphan),
+            next = node.firstChild;
+
+        if (at !== undefined) {
+            found.push(at);
+        }
+
+        while (next === null && node !== content) {
+            next = node.nextSibling;
+
+            if (next === null) {
+                node = node.parentNode!;
+            }
+        }
+
+        if (next === null) {
+            return found.length > 1 ? found.sort(ascending) : found;
+        }
+
+        node = next;
+    }
+
+    found.length = 0;
+
+    for (let i = 0, n = orphans.length; i < n; i++) {
+        if (content.contains(orphans[i])) {
+            found.push(i);
+        }
+    }
+
+    return found;
+}
+
 // Content no owner was building has nowhere to register, so its cleanups wait on its nodes for the template insertion
 // that adopts them. In development, one still unadopted at the next sweep is tracked like a slot of its own; in
 // production nothing sweeps, so content no owner adopts is its builder's to dispose.
@@ -156,7 +204,7 @@ function orphan(node: Orphan, fn: VoidFunction) {
     }
 
     node[CLEANUP] = [fn];
-    orphans.push(node);
+    positions.set(node, orphans.push(node) - 1);
 
     if (!DEV) {
         return;
@@ -240,6 +288,7 @@ function settle() {
     }
 
     orphans = [];
+    positions.clear();
 
     for (let i = 0, n = nodes.length; i < n; i++) {
         let node = nodes[i];
@@ -300,27 +349,45 @@ const adopt = (content: Node) => {
     }
 };
 
-// Takes the orphaned cleanups of nodes inside 'content', in registration order per node
+// Takes the orphaned cleanups of nodes inside 'content', in registration order per node. Nodes are taken in the order a
+// scan of 'orphans' reaches them that fills each taken place with the last node and looks at that place again; the
+// order of what stays pending is that scan's too.
 const claim = (content: Node): VoidFunction[] | null => {
     if (orphans.length === 0) {
         return null;
     }
 
-    let claimed: VoidFunction[] | null = null;
+    let claimed: VoidFunction[] | null = null,
+        found = inside(content),
+        hi = found.length - 1,
+        lo = 0;
 
-    for (let i = 0; i < orphans.length; i++) {
-        let node = orphans[i];
+    while (lo <= hi) {
+        let i = found[lo++];
 
-        if (!content.contains(node)) {
-            continue;
+        while (true) {
+            let node = orphans[i],
+                fns = node[CLEANUP]!,
+                last = orphans.pop()!;
+
+            node[CLEANUP] = undefined;
+            positions.delete(node);
+            claimed = claimed === null ? fns : claimed.concat(fns);
+
+            if (last === node) {
+                break;
+            }
+
+            orphans[i] = last;
+            positions.set(last, i);
+
+            // The scan looks at the place again: the node moved into it is taken next if it is inside too
+            if (lo > hi || found[hi] !== orphans.length) {
+                break;
+            }
+
+            hi--;
         }
-
-        let fns = node[CLEANUP]!;
-
-        node[CLEANUP] = undefined;
-        orphans[i--] = orphans[orphans.length - 1];
-        orphans.pop();
-        claimed = claimed === null ? fns : claimed.concat(fns);
     }
 
     return claimed;
