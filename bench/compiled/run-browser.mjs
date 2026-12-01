@@ -81,20 +81,20 @@ async function compile(pkg, workspace) {
     }));
 
     let template = (await import(pathToFileURL(join(target, 'build/compiler/index.js')).href)).default,
-        opened = languageService.open(config);
+        { checker, program, release } = await languageService.updateMany(config, new Map());
 
     try {
-        let sourceFile = opened.project.program.getSourceFile(app);
+        let sourceFile = await program.getSourceFile(app);
 
         if (!sourceFile) {
             throw new Error(`Compiled: '${app}' is not in the program!`);
         }
 
-        let result = coordinator.transform(
+        let result = await coordinator.transform(
                 [reactivity, template],
                 sourceFile.getFullText(),
                 sourceFile,
-                { checker: opened.project.checker, program: opened.project.program },
+                { checker, program },
                 workspace,
                 new Map()
             );
@@ -106,7 +106,8 @@ async function compile(pkg, workspace) {
         writeFileSync(app, result.code);
     }
     finally {
-        opened.dispose();
+        release();
+        await languageService.dispose(config);
     }
 
     return app;
@@ -199,3 +200,5 @@ if (out) {
     writeFileSync(out, JSON.stringify({ label, results, size }, null, 4));
     console.log(`Results written to ${out}`);
 }
+
+process.exit(0);
