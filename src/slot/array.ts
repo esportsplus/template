@@ -353,22 +353,40 @@ class ArraySlot<T> implements Slot {
     }
 
     private splice(start: number, deleteCount: number, items: T[]) {
-        let nodes = this.nodes;
+        let n = items.length,
+            nodes = this.nodes;
 
-        remove(nodes.splice(start, deleteCount));
+        // As many rows in as out: each new row takes the place of one removed, and no other row moves
+        if (n === deleteCount && n !== 0 && start >= 0 && start + n <= nodes.length) {
+            remove(nodes.slice(start, start + n));
 
-        if (!items.length) {
-            return;
+            for (let i = 0; i < n; i++) {
+                nodes[start + i] = this.template(items[i]);
+            }
         }
+        else {
+            // A shift can leave the rows after it where they are; a splice moves every one of them
+            remove(start === 0 && deleteCount === 1 && nodes.length ? [nodes.shift()!] : nodes.splice(start, deleteCount));
 
-        let rest = nodes.splice(start);
+            if (!n) {
+                return;
+            }
 
-        for (let i = 0, n = items.length; i < n; i++) {
-            nodes.push(this.template(items[i]));
-        }
+            // One row goes in where it belongs; several are appended, with the rows after them moved out and back
+            if (n === 1) {
+                nodes.splice(start, 0, this.template(items[0]));
+            }
+            else {
+                let rest = nodes.splice(start);
 
-        for (let i = 0, n = rest.length; i < n; i++) {
-            nodes.push(rest[i]);
+                for (let i = 0; i < n; i++) {
+                    nodes.push(this.template(items[i]));
+                }
+
+                for (let i = 0, m = rest.length; i < m; i++) {
+                    nodes.push(rest[i]);
+                }
+            }
         }
 
         this.last(start - 1).after(this.fragment);
