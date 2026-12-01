@@ -19,11 +19,12 @@ function dispose(items: Item[]) {
     throws(releases(items));
 }
 
-function lis(arr: number[]): Set<number> {
+// Marks in 'keep' the positions of one longest increasing run of 'arr', and returns how many it holds
+function lis(arr: number[], keep: Uint8Array): number {
     let n = arr.length;
 
     if (n === 0) {
-        return new Set();
+        return 0;
     }
 
     let ends = new Int32Array(n),
@@ -54,15 +55,14 @@ function lis(arr: number[]): Set<number> {
         }
     }
 
-    let idx = ends[len - 1],
-        result = new Set<number>();
+    let idx = ends[len - 1];
 
     for (let i = len - 1; i >= 0; i--) {
-        result.add(idx);
+        keep[idx] = 1;
         idx = predecessors[idx];
     }
 
-    return result;
+    return len;
 }
 
 
@@ -308,7 +308,8 @@ class ArraySlot<T> implements Slot {
         }
 
         let end: Node | null = n > 0 ? nodes[n - 1].tail.nextSibling : null,
-            keep = lis(order),
+            keep = new Uint8Array(n),
+            kept = lis(order, keep),
             parent = this.anchor.parentNode,
             // oxlint-disable-next-line unicorn/no-new-array -- preallocated to its final length, every slot is written next
             sorted = new Array(n) as Item[];
@@ -319,7 +320,7 @@ class ArraySlot<T> implements Slot {
 
         this.nodes = sorted;
 
-        if (!parent || keep.size === n) {
+        if (!parent || kept === n) {
             return;
         }
 
@@ -329,7 +330,7 @@ class ArraySlot<T> implements Slot {
         for (let i = n - 1; i >= 0; i--) {
             let group = sorted[i];
 
-            if (keep.has(i)) {
+            if (keep[i]) {
                 ref = group.head;
                 continue;
             }
