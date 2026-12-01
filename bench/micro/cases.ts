@@ -368,6 +368,24 @@ const cases: (() => Case)[] = [
     () => {
         let { rows, teardown } = table(signal(0), { dense: signal(false) });
 
+        rows.push(...make(10 * N));
+        flush();
+
+        return {
+            name: 'rows: insert 10 mid-list, remove 10 (10,000)',
+            ops: 20,
+            run: () => {
+                rows.splice(5 * N, 0, ...make(10));
+                flush();
+                rows.splice(5 * N, 10);
+                flush();
+            },
+            teardown
+        };
+    },
+    () => {
+        let { rows, teardown } = table(signal(0), { dense: signal(false) });
+
         rows.push(...make(N));
         flush();
 

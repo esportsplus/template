@@ -35,6 +35,21 @@ describe('compiler/codegen', () => {
             expect(result.templates.size).toBe(0);
         });
 
+        it('returns the empty result for a module with nothing to lower, with and without a checker', async () => {
+            let source = [
+                    `import { read, signal } from '@esportsplus/reactivity';`,
+                    `const count = signal(0);`,
+                    `let el = document.createElement('div');`,
+                    `export const same = () => read(count) === 1;`,
+                    `el.remove();`
+                ].join('\n'),
+                { result } = await codegen(source),
+                checked = await codegenWithProgram(source);
+
+            expect(result).toEqual({ nested: [], prepend: [], replacements: [], selectorFired: false, templates: new Map() });
+            expect(checked).toEqual({ nested: [], prepend: [], replacements: [], selectorFired: false, templates: new Map() });
+        });
+
         it('generates template factory for static template', async () => {
             let { result } = await codegen(`let x = html\`<div>hello</div>\`;`);
 
