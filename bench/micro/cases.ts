@@ -32,7 +32,9 @@ const ROW = template('<tr><td class=col-md-1></td><td><a></a></td><td class=col-
 const TABLE = template('<table><tbody></tbody></table>', true);
 
 
-let id = 1;
+let id = 1,
+    // Unowned bindings left so far on elements never inserted (see strand())
+    stranded = 0;
 
 
 function make(n: number): Row[] {
@@ -68,6 +70,14 @@ function mounted(bind: (element: HTMLElement, i: number) => void) {
         dispose();
         host.remove();
     };
+}
+
+// Leaves 'total' reactive bindings made with no owner on elements never inserted: in production nothing sweeps them, so
+// each stays pending for the claim of every later insertion
+function strand(total: number) {
+    for (; stranded < total; stranded++) {
+        setProperty(document.createElement('div') as never, 'title', () => 'x');
+    }
 }
 
 // The shape of a compiled row: static and reactive class, style and attribute bindings, two events, two text slots
@@ -483,7 +493,44 @@ const cases: (() => Case)[] = [
                 host.remove();
             }
         };
-    }
+    },
+    // Last, so what they strand reaches no other case; each tops the count up to its own
+    ...[0, 100, 1000, 10000].flatMap((pending): (() => Case)[] => [
+        () => {
+            strand(pending);
+
+            let { rows, teardown } = table(signal(0), { dense: signal(false) });
+
+            return {
+                name: `orphans ${pending}: push one row, pop it`,
+                ops: 1,
+                run: () => {
+                    rows.push(make(1)[0]);
+                    flush();
+                    rows.pop();
+                    flush();
+                },
+                teardown
+            };
+        },
+        () => {
+            strand(pending);
+
+            let { rows, teardown } = table(signal(0), { dense: signal(false) });
+
+            return {
+                name: `orphans ${pending}: create 1,000 then clear`,
+                ops: N,
+                run: () => {
+                    rows.push(...make(N));
+                    flush();
+                    rows.clear();
+                    flush();
+                },
+                teardown
+            };
+        }
+    ])
 ];
 
 
