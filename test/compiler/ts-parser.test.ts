@@ -30,13 +30,39 @@ describe('compiler/ts-parser', () => {
             expect(calls.length).toBe(1);
         });
 
-        it('skips a file that imports nothing, and walks one that imports', async () => {
+        it('skips a file without a site, and walks one that holds one', async () => {
             let body = 'const a = 1; let b = 0; b = a; declare const el: HTMLElement; el.remove();',
-                skipped = await artifacts(body),
-                walked = await artifacts(`import { x } from './x';\n${body}`);
+                imports = await artifacts(`import { x } from './x';\n${body}`),
+                none = await artifacts(body),
+                walked = await artifacts(`import { html } from '@esportsplus/template';\n${body}\nlet t = html\`<a></a>\`;`);
 
-            expect([skipped.assigned.size, skipped.constants.size, skipped.removals.length]).toEqual([0, 0, 0]);
-            expect([walked.assigned.size, walked.constants.size, walked.removals.length]).toEqual([1, 2, 1]);
+            expect([none.assigned.size, none.constants.size, none.removals.length]).toEqual([0, 0, 0]);
+            expect([imports.assigned.size, imports.constants.size, imports.removals.length]).toEqual([0, 0, 0]);
+            expect([walked.assigned.size, walked.constants.size, walked.removals.length, walked.templates.length]).toEqual([1, 2, 1, 1]);
+        });
+
+        it('returns the empty result for a module that imports but holds no site', async () => {
+            let code = [
+                    `import { effect } from '@esportsplus/reactivity';`,
+                    `import { x } from './x';`,
+                    `const a = 1; let b = 0; b = a;`,
+                    `declare const el: HTMLElement;`,
+                    `el.remove();`,
+                    `effect(() => x);`
+                ].join('\n'),
+                empty = {
+                    assigned: new Set(),
+                    calls: [],
+                    constants: new Set(),
+                    dependencies: [],
+                    escapes: [],
+                    removals: [],
+                    sites: new Set(),
+                    templates: []
+                };
+
+            expect(await artifacts(code)).toEqual(empty);
+            expect(await findTemplateArtifacts(await createSourceFile(code))).toEqual(empty);
         });
 
         it('rejects a template tagged by a parameter that shadows the import', async () => {
