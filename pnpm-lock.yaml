@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@esportsplus/reactivity':
-        specifier: ^0.43.2
-        version: 0.43.2
+        specifier: ^0.43.3
+        version: 0.43.3
       '@esportsplus/typescript':
         specifier: ^0.42.0
         version: 0.42.0
@@ -264,8 +264,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@esportsplus/reactivity@0.43.2':
-    resolution: {integrity: sha512-ZY9v4BSQfA5foUB4uryZlhDIoY/rGzWzwdVaRVn9FIvSFtSZbs/Ds8EiEfQLvkJ1gxQvRG6nHV1NR2Zs00Br/Q==}
+  '@esportsplus/reactivity@0.43.3':
+    resolution: {integrity: sha512-Lis/dVhLoRm/66uQ/oauecQEuT2MEecGerrp2C01pQuuHDRmS7vu/HEoqcLLdsMliSLrYI6ci2mLIOHiBXW3JA==}
     engines: {node: '>=26'}
 
   '@esportsplus/typescript@0.42.0':
@@ -1218,7 +1218,7 @@ snapshots:
   '@esbuild/win32-x64@0.27.2':
     optional: true
 
-  '@esportsplus/reactivity@0.43.2':
+  '@esportsplus/reactivity@0.43.3':
     dependencies:
       '@esportsplus/typescript': 0.42.0
       '@esportsplus/utilities': 0.28.6
