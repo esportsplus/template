@@ -1587,6 +1587,31 @@ describe('slot/ArraySlot', () => {
             expect(released).toEqual(['b', 'c', 'x', 'd']);
         });
 
+        it('leaves rows alone through a sort that moves none, then changes by position', () => {
+            let { arr, released, text } = mount(['a', 'b', 'c', 'd']),
+                before = [...container.childNodes];
+
+            arr.sort((x, y) => x.localeCompare(y));
+            flush();
+
+            expect(text()).toBe('aAbBcCdD');
+            expect([...container.childNodes]).toEqual(before);
+
+            arr.splice(1, 1);
+            flush();
+            arr.sort((x, y) => y.localeCompare(x));
+            flush();
+
+            expect(text()).toBe('dDcCaA');
+            expect(released).toEqual(['b']);
+
+            arr.pop();
+            flush();
+
+            expect(text()).toBe('dDcC');
+            expect(released).toEqual(['b', 'a']);
+        });
+
         it('applies several single-row changes made in one task', () => {
             let { arr, released, text } = mount(['a', 'b', 'c']);
 

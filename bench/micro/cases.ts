@@ -392,6 +392,22 @@ const cases: (() => Case)[] = [
         };
     },
     () => {
+        let { rows, teardown } = table(signal(0), { dense: signal(false) });
+
+        rows.push(...make(N));
+        flush();
+
+        return {
+            name: 'rows: sort 1,000 rows already in order',
+            ops: 1,
+            run: () => {
+                rows.sort((x, y) => x.id - y.id);
+                flush();
+            },
+            teardown
+        };
+    },
+    () => {
         let selected = signal(0),
             { rows, teardown } = table(selected, { dense: signal(false) }),
             i = 0;
