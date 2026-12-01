@@ -4,7 +4,7 @@ import { isAsyncFunction } from '@esportsplus/utilities';
 import { ANCHOR_MARKER } from '../constants';
 import { Element, Renderable, SlotGroup } from '../types';
 import { text } from '../utilities'
-import { claim, detach, MOUNTED, ondisconnect, own, report, run, stale, track } from './cleanup';
+import { claim, detach, MOUNTED, ondisconnect, own, OWNED, report, run, stale, track } from './cleanup';
 import type { Owner, Slot } from './cleanup';
 import render from './render';
 
@@ -171,7 +171,10 @@ class EffectSlot implements Slot {
             return false;
         }
 
-        own(this);
+        if (!(this.state & OWNED)) {
+            this.state |= OWNED;
+            own(this);
+        }
 
         return true;
     }

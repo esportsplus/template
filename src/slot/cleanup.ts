@@ -30,6 +30,9 @@ const AGE = 16;
 
 const MOUNTED = 1;
 
+// An effect slot is its effect's own from the first run on: the effect is the same owner on every run
+const OWNED = 8;
+
 const QUEUED = 2;
 
 const SWEEP_DELAY = 1000;
@@ -480,5 +483,5 @@ const unowned = (node: Element | Node, fn: VoidFunction) => {
 };
 
 
-export { adopt, claim, detach, heal, MOUNTED, ondisconnect, own, parent, release, report, run, stale, sweep, throws, track, unowned };
+export { adopt, claim, detach, heal, MOUNTED, ondisconnect, own, OWNED, parent, release, report, run, stale, sweep, throws, track, unowned };
 export type { Owner, Slot };
