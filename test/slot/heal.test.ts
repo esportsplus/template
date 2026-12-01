@@ -1069,4 +1069,35 @@ describe('ownership', () => {
 
         parent.remove();
     });
+
+    it('parents the slots built on every run of an effect slot, not only the first', () => {
+        let parent = host(),
+            inner: EffectSlot[] = [],
+            s = signal(0),
+            outer = new EffectSlot(anchor(parent), () => {
+                let div = element('div');
+
+                read(s);
+                inner.push(new EffectSlot(anchor(div), () => 'x'));
+
+                return div;
+            });
+
+        expect(parentOf(inner[0])).toBe(outer);
+
+        write(s, 1);
+        flush();
+        write(s, 2);
+        flush();
+
+        expect(inner.length).toBe(3);
+        expect(parentOf(inner[1])).toBe(outer);
+        expect(parentOf(inner[2])).toBe(outer);
+        expect(inner[0].disposed).toBe(true);
+        expect(inner[1].disposed).toBe(true);
+        expect(inner[2].disposed).toBe(false);
+
+        outer.dispose();
+        parent.remove();
+    });
 });

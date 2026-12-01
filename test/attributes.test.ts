@@ -1108,4 +1108,146 @@ describe('attributes', () => {
             expect(element.getAttribute('data-val')).toBe('hello');
         });
     });
+
+    // A value is cut into tokens the same way whether it holds one or several, and every writer of an element's
+    // list reads and writes the one list state for as long as the element lives
+    describe('list tokens', () => {
+        it('normalises a single static token like one of several', () => {
+            setClass(element as unknown as Element, ['', '  solo  ']);
+
+            expect(element.className).toBe('solo');
+
+            let other = document.createElement('div');
+
+            setClass(other as unknown as Element, ['base', '   ', 'a	b', '', ' x ']);
+
+            expect(other.className).toBe('base a	b x');
+        });
+
+        it('normalises a single static declaration, with and without its semicolon', () => {
+            setStyle(element as unknown as Element, ['', '  color: red  ']);
+
+            expect(element.getAttribute('style')).toBe('color: red;');
+
+            let other = document.createElement('div');
+
+            setStyle(other as unknown as Element, ['', ' color: red ; ', '   ']);
+
+            expect(other.getAttribute('style')).toBe('color: red;');
+        });
+
+        it('diffs a part moving between none, one padded and several tokens', () => {
+            let value = signal<unknown>(' on ');
+
+            root(() => {
+                setClass(element as unknown as Element, ['base', () => read(value)]);
+            });
+
+            expect(element.className).toBe('base on');
+
+            write(value, 'on');
+            flush();
+
+            expect(element.className).toBe('base on');
+
+            write(value, 'a  b ');
+            flush();
+
+            expect(element.className).toBe('base a b');
+
+            write(value, '   ');
+            flush();
+
+            expect(element.className).toBe('base');
+
+            write(value, 'b');
+            flush();
+
+            expect(element.className).toBe('base b');
+
+            write(value, false);
+            flush();
+
+            expect(element.className).toBe('base');
+        });
+
+        it('diffs a style part moving between none, one and several declarations', () => {
+            let value = signal<unknown>(' color: red ');
+
+            root(() => {
+                setStyle(element as unknown as Element, ['', () => read(value)]);
+            });
+
+            expect(element.style.color).toBe('red');
+
+            write(value, 'color: blue; margin: 0');
+            flush();
+
+            expect(element.style.color).toBe('blue');
+            expect(element.style.margin).toBe('0px');
+
+            write(value, 'margin: 0');
+            flush();
+
+            expect(element.style.color).toBe('');
+            expect(element.style.margin).toBe('0px');
+
+            write(value, '');
+            flush();
+
+            expect(element.getAttribute('style') || '').toBe('');
+        });
+
+        it('keeps every writer on one list as writers join after the first run', () => {
+            let first = signal<unknown>('one'),
+                second = signal<unknown>(false);
+
+            root(() => {
+                setClass(element as unknown as Element, ['base', () => read(first)]);
+                setList(element as unknown as Element, 'class', 'late');
+                setList(element as unknown as Element, 'class', () => read(second));
+                setProperties(element as unknown as Element, { class: 'spread' });
+            });
+
+            expect(element.className.split(' ').sort()).toEqual(['base', 'late', 'one', 'spread']);
+
+            write(first, 'uno');
+            flush();
+
+            expect(element.className.split(' ').sort()).toEqual(['base', 'late', 'spread', 'uno']);
+
+            write(second, 'two');
+            flush();
+
+            expect(element.className.split(' ').sort()).toEqual(['base', 'late', 'spread', 'two', 'uno']);
+
+            write(first, null);
+            write(second, null);
+            flush();
+
+            expect(element.className.split(' ').sort()).toEqual(['base', 'late', 'spread']);
+        });
+
+        it('creates the list of a reactive setList on an element with a static attribute', () => {
+            let value = signal<unknown>('on');
+
+            element.setAttribute('class', 'given');
+
+            root(() => {
+                setList(element as unknown as Element, 'class', () => read(value));
+            });
+
+            expect(element.className).toBe('given on');
+
+            write(value, 'off');
+            flush();
+
+            expect(element.className).toBe('given off');
+
+            write(value, '');
+            flush();
+
+            expect(element.className).toBe('given');
+        });
+    });
 });
