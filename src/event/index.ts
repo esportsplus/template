@@ -8,7 +8,7 @@ import connect from './onconnect';
 import onfirstpaint from './onfirstpaint';
 import ontick from './ontick';
 import parse from './parse';
-import type { Route } from './parse';
+import type { Key, Route } from './parse';
 
 
 // Delegated bindings chain on their element under the registration's key; the rest chain on the registration
@@ -438,6 +438,8 @@ const onwindow = ((element: Element, event: string, listener: Function, options?
 
 
 let hooks = { onconnect, ondisconnect, onfirstpaint, ontick },
+    // What each key parsed to: a spread binds the same few keys on every element it reaches
+    parsed = new Map<string, Key>(),
     routes: Record<Route, (element: Element, event: string, listener: Function, options?: Once) => void> = {
         delegate,
         direct,
@@ -447,7 +449,11 @@ let hooks = { onconnect, ondisconnect, onfirstpaint, ontick },
 
 
 const runtime = <E extends `on${string}`>(element: Element, name: E, listener: Attributes[E]): void => {
-    let key = parse(name);
+    let key = parsed.get(name);
+
+    if (key === undefined) {
+        parsed.set(name, key = parse(name));
+    }
 
     if (key.event === null) {
         hooks[key.route](element, listener as never);
