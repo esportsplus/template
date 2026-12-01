@@ -1432,4 +1432,178 @@ describe('slot/ArraySlot', () => {
             expect(text()).toBe('a');
         });
     });
+
+    // A one-row insert or replacement must leave the slot's rows in the array's order: every later change is
+    // applied by position
+    describe('single-row changes', () => {
+        function mount(values: string[]) {
+            let arr = reactive(values),
+                released: string[] = [],
+                slot = new ArraySlot(arr, (value) => {
+                    let fragment = document.createDocumentFragment(),
+                        first = document.createElement('span'),
+                        second = document.createElement('i');
+
+                    first.textContent = value;
+                    second.textContent = value.toUpperCase();
+                    fragment.append(first, second);
+                    onCleanup(() => {
+                        released.push(value);
+                    });
+
+                    return fragment;
+                });
+
+            container.appendChild(slot.fragment);
+
+            return {
+                arr,
+                released,
+                slot,
+                text: () => [...container.children].map((child) => child.textContent).join('')
+            };
+        }
+
+        it('inserts one row at the front, then removes by position', () => {
+            let { arr, released, text } = mount(['a', 'b', 'c']);
+
+            arr.unshift('x');
+            flush();
+
+            expect(text()).toBe('xXaAbBcC');
+
+            arr.splice(1, 1);
+            flush();
+
+            expect(text()).toBe('xXbBcC');
+            expect(released).toEqual(['a']);
+
+            arr.shift();
+            flush();
+
+            expect(text()).toBe('bBcC');
+            expect(released).toEqual(['a', 'x']);
+        });
+
+        it('inserts one row in the middle, then reverses', () => {
+            let { arr, released, text } = mount(['a', 'b', 'c', 'd']);
+
+            arr.splice(2, 0, 'x');
+            flush();
+
+            expect(text()).toBe('aAbBxXcCdD');
+
+            arr.reverse();
+            flush();
+
+            expect(text()).toBe('dDcCxXbBaA');
+            expect(released).toEqual([]);
+        });
+
+        it('inserts one row at the end through splice and push, then pops', () => {
+            let { arr, released, text } = mount(['a', 'b']);
+
+            arr.splice(2, 0, 'x');
+            flush();
+            arr.push('y');
+            flush();
+
+            expect(text()).toBe('aAbBxXyY');
+
+            arr.pop();
+            flush();
+            arr.pop();
+            flush();
+
+            expect(text()).toBe('aAbB');
+            expect(released).toEqual(['y', 'x']);
+        });
+
+        it('inserts one row into an empty slot', () => {
+            let { arr, text } = mount([]);
+
+            arr.unshift('x');
+            flush();
+
+            expect(text()).toBe('xX');
+
+            arr.splice(0, 0, 'w');
+            flush();
+
+            expect(text()).toBe('wWxX');
+        });
+
+        it('replaces one row at each position, releasing only the row replaced', () => {
+            let { arr, released, text } = mount(['a', 'b', 'c']);
+
+            arr.$set(0, 'x');
+            flush();
+
+            expect(text()).toBe('xXbBcC');
+            expect(released).toEqual(['a']);
+
+            arr.$set(2, 'z');
+            flush();
+
+            expect(text()).toBe('xXbBzZ');
+            expect(released).toEqual(['a', 'c']);
+
+            arr.$set(1, 'y');
+            flush();
+
+            expect(text()).toBe('xXyYzZ');
+            expect(released).toEqual(['a', 'c', 'b']);
+
+            arr.sort((a, b) => b.localeCompare(a));
+            flush();
+
+            expect(text()).toBe('zZyYxX');
+
+            arr.splice(1, 1);
+            flush();
+
+            expect(text()).toBe('zZxX');
+            expect(released).toEqual(['a', 'c', 'b', 'y']);
+        });
+
+        it('replaces several rows with one, and one row with several', () => {
+            let { arr, released, text } = mount(['a', 'b', 'c', 'd']);
+
+            arr.splice(1, 2, 'x');
+            flush();
+
+            expect(text()).toBe('aAxXdD');
+            expect(released).toEqual(['b', 'c']);
+
+            arr.splice(1, 1, 'y', 'z');
+            flush();
+
+            expect(text()).toBe('aAyYzZdD');
+
+            arr.splice(3, 1);
+            flush();
+
+            expect(text()).toBe('aAyYzZ');
+            expect(released).toEqual(['b', 'c', 'x', 'd']);
+        });
+
+        it('applies several single-row changes made in one task', () => {
+            let { arr, released, text } = mount(['a', 'b', 'c']);
+
+            arr.unshift('w');
+            arr.splice(2, 0, 'x');
+            arr.$set(4, 'y');
+            arr.push('z');
+            flush();
+
+            expect(text()).toBe('wWaAxXbByYzZ');
+            expect(released).toEqual(['c']);
+
+            arr.splice(0, arr.length);
+            flush();
+
+            expect(text()).toBe('');
+            expect(released).toEqual(['c', 'w', 'a', 'x', 'b', 'y', 'z']);
+        });
+    });
 });
