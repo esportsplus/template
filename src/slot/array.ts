@@ -307,6 +307,17 @@ class ArraySlot<T> implements Slot {
             return;
         }
 
+        let unmoved = 0;
+
+        while (unmoved < n && order[unmoved] === unmoved) {
+            unmoved++;
+        }
+
+        // Every row is where it was
+        if (unmoved === n) {
+            return;
+        }
+
         let end: Node | null = n > 0 ? nodes[n - 1].tail.nextSibling : null,
             keep = new Uint8Array(n),
             kept = lis(order, keep),
