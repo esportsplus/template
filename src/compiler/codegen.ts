@@ -1189,6 +1189,11 @@ function zip<K, V>(keys: K[], values: V[]): Map<K, V> {
 // Code is generated here, in source order, so ids and template factories come out the same whatever the
 // coordinator composes; the source it copies is composed when the coordinator generates each replacement.
 const generateCode = async ({ calls, constants, sites, templates }: Artifacts, sourceFile: ts.SourceFile, checker?: ts.Checker, program?: ts.Program): Promise<CodegenResult> => {
+    // Most modules of a program hold nothing to lower: they are answered without asking anything about them
+    if (calls.length === 0 && templates.length === 0) {
+        return { nested: [], prepend: [], replacements: [], selectorFired: false, templates: new Map() };
+    }
+
     let ctx: CodegenContext = {
             constants,
             deferred: [],
