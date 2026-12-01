@@ -540,6 +540,99 @@ describe('virtual/VirtualSlot', () => {
             expect(indexes()).toEqual([1, 2, 3, 4, 5]);
         });
 
+        it('moves the row elements rather than rebuilding them on sort', async () => {
+            setup([3, 1, 2, 5, 4]);
+
+            await flush();
+
+            deliver([[scroller, 500], ...rows().map((row) => [row, 50] as [Element, number])]);
+            await flush();
+
+            let before = new Map(rows().map((row) => [row.getAttribute('data-index'), row]));
+
+            array.sort((a, b) => a - b);
+            await flush();
+
+            let after = rows();
+
+            expect(indexes()).toEqual([1, 2, 3, 4, 5]);
+
+            for (let i = 0; i < after.length; i++) {
+                expect(after[i]).toBe(before.get(after[i].getAttribute('data-index')));
+            }
+
+            expect(after.map((row) => (row as any)[INDEX] as number)).toEqual([0, 1, 2, 3, 4]);
+        });
+
+        it('moves the row elements rather than rebuilding them on reverse', async () => {
+            setup([1, 2, 3, 4, 5]);
+
+            await flush();
+
+            deliver([[scroller, 500], ...rows().map((row) => [row, 50] as [Element, number])]);
+            await flush();
+
+            let before = rows();
+
+            array.reverse();
+            await flush();
+
+            let after = rows();
+
+            expect(indexes()).toEqual([5, 4, 3, 2, 1]);
+
+            for (let i = 0; i < after.length; i++) {
+                expect(after[i]).toBe(before[before.length - 1 - i]);
+            }
+        });
+
+        it('keeps the rows still in view and builds only the ones a sort brings in', async () => {
+            setup(Array.from({ length: 10 }, (_, i) => i));
+
+            await flush();
+
+            deliver([[scroller, 200], ...rows().map((row) => [row, 100] as [Element, number])]);
+            await flush();
+
+            let before = new Map(rows().map((row) => [row.getAttribute('data-index'), row]));
+
+            expect(indexes()).toEqual([0, 1, 2, 3, 4]);
+
+            // Evens first: 0, 2 and 4 stay in view, 6 and 8 come in, 1 and 3 leave
+            array.sort((a, b) => (a % 2) - (b % 2) || a - b);
+            await flush();
+
+            let after = rows();
+
+            expect(indexes()).toEqual([0, 2, 4, 6, 8]);
+
+            for (let i = 0; i < 3; i++) {
+                expect(after[i]).toBe(before.get(after[i].getAttribute('data-index')));
+            }
+
+            expect(before.has('6') || before.has('8')).toBe(false);
+            expect(after.map((row) => (row as any)[INDEX] as number)).toEqual([0, 1, 2, 3, 4]);
+        });
+
+        it('shows every copy of an item the array holds twice after sort and reverse', async () => {
+            setup([2, 1, 3, 1, 4]);
+
+            await flush();
+
+            deliver([[scroller, 500], ...rows().map((row) => [row, 50] as [Element, number])]);
+            await flush();
+
+            array.sort((a, b) => a - b);
+            await flush();
+
+            expect(indexes()).toEqual([1, 1, 2, 3, 4]);
+
+            array.reverse();
+            await flush();
+
+            expect(indexes()).toEqual([4, 3, 2, 1, 1]);
+        });
+
         it('empties the window after clear', async () => {
             let slot = setup(Array.from({ length: 10 }, (_, i) => i));
 

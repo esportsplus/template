@@ -57,6 +57,8 @@ class VirtualSlot<T> implements Slot {
     private marker: Element;
     private offset = 0;
     private pending: { align: Align; index: number } | null = null;
+    // A sort or reverse since the last render: the window's rows are rearranged, not rebuilt
+    private permuted = false;
     private pinned = false;
     private rangeSignal;
     private reset = false;
@@ -217,13 +219,20 @@ class VirtualSlot<T> implements Slot {
     }
 
     private applyRange(start: number, end: number) {
-        let moved = this.reset || start !== this.start || end !== this.end;
+        let moved = this.permuted || this.reset || start !== this.start || end !== this.end;
 
         if (moved) {
             let oldStart = this.start,
                 oldEnd = this.end;
 
-            if (this.reset || end <= oldStart || start >= oldEnd) {
+            if (this.reset) {
+                this.windowed.splice(0, untracked(this.windowed).length, ...this.array.slice(start, end));
+            }
+            // Before the range check: a permutation can bring rows from anywhere in the old window into the new one
+            else if (this.permuted) {
+                this.rearrange(start, end);
+            }
+            else if (end <= oldStart || start >= oldEnd) {
                 this.windowed.splice(0, untracked(this.windowed).length, ...this.array.slice(start, end));
             }
             else {
@@ -242,6 +251,7 @@ class VirtualSlot<T> implements Slot {
                 }
             }
 
+            this.permuted = false;
             this.reset = false;
             this.start = start;
             this.end = end;
@@ -485,7 +495,7 @@ class VirtualSlot<T> implements Slot {
 
         reorder(this.cache, sizes);
 
-        this.reset = true;
+        this.permuted = true;
     }
 
     private rangeMeasured() {
@@ -496,6 +506,77 @@ class VirtualSlot<T> implements Slot {
         }
 
         return true;
+    }
+
+    // Brings the window to the array's [start, end) after a sort or reverse, which mostly shows the same items in a new
+    // order. Rows whose items left are removed a run at a time, those still in view move into place in one sort, keeping
+    // their nodes, state and measured sizes, and only items new to the window are built. An item shown twice can't be
+    // told apart from itself by a sort, so such a window is replaced whole.
+    private rearrange(start: number, end: number) {
+        let current = this.windowed,
+            desired = this.array.slice(start, end),
+            position = new Map<T, number>();
+
+        for (let i = 0, n = desired.length; i < n; i++) {
+            if (position.has(desired[i])) {
+                current.splice(0, untracked(current).length, ...desired);
+                return;
+            }
+
+            position.set(desired[i], i);
+        }
+
+        // From the end, so a removal leaves the indices still to visit alone. An item already met is a duplicate row.
+        let seen = new Set<T>();
+
+        for (let i = untracked(current).length - 1; i >= 0; i--) {
+            if (position.has(current[i]) && !seen.has(current[i])) {
+                seen.add(current[i]);
+                continue;
+            }
+
+            let from = i;
+
+            while (from > 0 && (!position.has(current[from - 1]) || seen.has(current[from - 1]))) {
+                from--;
+            }
+
+            current.splice(from, i - from + 1);
+            i = from;
+        }
+
+        let kept = untracked(current);
+
+        for (let i = 1, n = kept.length; i < n; i++) {
+            if (position.get(kept[i - 1])! > position.get(kept[i])!) {
+                current.sort((a, b) => position.get(a)! - position.get(b)!);
+                break;
+            }
+        }
+
+        // The kept rows are now an in-order subsequence of 'desired': fill each gap before the next kept row
+        for (let i = 0, n = desired.length; i < n;) {
+            let length = untracked(current).length;
+
+            if (i < length && current[i] === desired[i]) {
+                i++;
+                continue;
+            }
+
+            let to = i;
+
+            if (i < length) {
+                while (to < n && desired[to] !== current[i]) {
+                    to++;
+                }
+            }
+            else {
+                to = n;
+            }
+
+            current.splice(i, 0, ...desired.slice(i, to));
+            i = to;
+        }
     }
 
     private readOffset() {
