@@ -5,7 +5,7 @@ import { ondisconnect, own, track } from '../slot/cleanup';
 import type { Owner, Slot } from '../slot/cleanup';
 import { Element } from '../types';
 import { clone, EMPTY_FRAGMENT, marker as MARKER, untracked } from '../utilities';
-import { create, index, insert, offset, remove, reorder, set, size } from './cache';
+import { create, extent, index, insert, offset, remove, reorder, set, size } from './cache';
 import type { Cache } from './cache';
 import { INDEX, observe, SIZE, SLOT, unobserve } from './measure';
 
@@ -203,7 +203,7 @@ class VirtualSlot<T> implements Slot {
             return;
         }
 
-        let max = offset(this.cache, this.cache.length) - this.viewportSize,
+        let max = extent(this.cache) - this.viewportSize,
             next = this.offset + this.jump;
 
         if (max < 0) {
@@ -272,13 +272,13 @@ class VirtualSlot<T> implements Slot {
     }
 
     private clampOffset(value: number) {
-        let max = offset(this.cache, this.cache.length) - this.viewportSize;
+        let max = extent(this.cache) - this.viewportSize;
 
         return clamp(value, 0, max < 0 ? 0 : max);
     }
 
     private atEnd(): boolean {
-        return this.offset + this.viewportSize >= offset(this.cache, this.cache.length) - 1;
+        return this.offset + this.viewportSize >= extent(this.cache) - 1;
     }
 
     private combine(at: number, count: number, added: number) {
@@ -806,9 +806,9 @@ class VirtualSlot<T> implements Slot {
     }
 
     private updateSpacers() {
-        let total = offset(this.cache, this.cache.length),
+        let total = extent(this.cache),
             top = offset(this.cache, this.start),
-            bottom = total - offset(this.cache, this.end);
+            bottom = this.end === this.cache.length ? 0 : total - offset(this.cache, this.end);
 
         this.spacerTop.style.height = top + 'px';
         this.spacerBottom.style.height = (bottom < 0 ? 0 : bottom) + 'px';

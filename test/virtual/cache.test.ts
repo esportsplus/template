@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { create, index, insert, offset, remove, reorder, set, size } from '../../src/virtual/cache';
+import { create, extent, index, insert, offset, remove, reorder, set, size } from '../../src/virtual/cache';
 
 
 describe('virtual/cache', () => {
@@ -297,6 +297,73 @@ describe('virtual/cache', () => {
             expect(cache.sizes[1]).toBe(25);
             expect(cache.measured).toBe(2);
             expect(cache.total).toBe(40);
+        });
+    });
+
+    // Past one block of 1024 rows an offset starts from what the blocks before it add up to
+    describe('long lists', () => {
+        function calibrated(length: number) {
+            let cache = create(length, 10);
+
+            for (let i = 0; i < 40; i++) {
+                set(cache, i, 10);
+            }
+
+            return cache;
+        }
+
+        // What every offset has to equal: the sizes before it, one by one
+        function sum(cache: ReturnType<typeof create>, i: number) {
+            let total = 0;
+
+            for (let j = 0; j < i; j++) {
+                total += size(cache, j);
+            }
+
+            return total;
+        }
+
+        it('gives the same offsets however far apart they are asked for', () => {
+            let cache = calibrated(5000);
+
+            for (let i of [4999, 3, 2048, 2047, 1024, 5000, 0, 4096]) {
+                expect(offset(cache, i)).toBeCloseTo(sum(cache, i), 6);
+            }
+        });
+
+        it('follows a change of size, rows added and rows removed in a block already added up', () => {
+            let cache = calibrated(5000);
+
+            offset(cache, 4900);
+            set(cache, 1500, 12);
+
+            expect(offset(cache, 4900)).toBeCloseTo(sum(cache, 4900), 6);
+
+            insert(cache, 1200, 700);
+
+            expect(offset(cache, 5600)).toBeCloseTo(sum(cache, 5600), 6);
+
+            remove(cache, 100, 2000);
+
+            expect(offset(cache, 3600)).toBeCloseTo(sum(cache, 3600), 6);
+        });
+
+        it('knows the size of the whole list without an offset for every row', () => {
+            let cache = calibrated(100000);
+
+            set(cache, 99999, 14);
+
+            expect(extent(cache)).toBeCloseTo(sum(cache, 100000), 5);
+            expect(cache.computed).toBeLessThan(1024);
+        });
+
+        it('finds a row from a hint far from it', () => {
+            let cache = calibrated(100000);
+
+            expect(index(cache, 777775, 0)).toBe(77777);
+            expect(index(cache, 5, 99999)).toBe(0);
+            expect(index(cache, 777775, 77770)).toBe(77777);
+            expect(index(cache, 777775, 77790)).toBe(77777);
         });
     });
 });
