@@ -14,7 +14,7 @@ const list = () => {
 let root_0sz6zg30 = template_0sz6zg31() as template_u1.Element;
 root_0sz6zg30.appendChild(new template_u1.ArraySlot(items, (item) => {
 let root_0sz6zg32 = template_0sz6zg33() as template_u1.Element;
-template_u1.slot(root_0sz6zg32, item.id, 1);
+root_0sz6zg32.textContent = item.id as unknown as string;
 template_u1.setProperty(root_0sz6zg32, 'aria-selected', () => signal.selector(selected, item.id));
 template_u1.setClass(root_0sz6zg32, ["", () => signal.selector(selected, item.id) ? 'on' : '']);
 return root_0sz6zg32;

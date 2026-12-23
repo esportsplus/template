@@ -498,6 +498,12 @@ function generateNodeBinding(ctx: CodegenContext, anchor: string, expr: ts.Expre
             break;
 
         default:
+            // A string or number that is all its element holds is its text: nothing to dispatch on, adopt or place. Null
+            // and undefined, which an unchecked index can still pass off as a string, write no text either way.
+            if (mode === 'sole' && isText(ctx, expr)) {
+                return `${anchor}.textContent = ${text()} as unknown as string;`;
+            }
+
             return `${NAMESPACE}.slot(${anchor}, ${text()}${flag});`;
     }
 
@@ -883,6 +889,19 @@ function isRead(node: ts.Node): node is ts.Identifier {
         !(ts.isPropertyAccessExpression(node.parent) && node.parent.name === node) &&
         !(ts.isPropertyAssignment(node.parent) && node.parent.name === node) &&
         !(ts.isQualifiedName(node.parent) && node.parent.right === node);
+}
+
+// Whether the expression is proven to be a string or number, whichever branch of a conditional it takes
+function isText(ctx: CodegenContext, expr: ts.Expression | undefined): boolean {
+    while (expr && ts.isParenthesizedExpression(expr)) {
+        expr = expr.expression;
+    }
+
+    if (expr && ts.isConditionalExpression(expr)) {
+        return isText(ctx, expr.whenTrue) && isText(ctx, expr.whenFalse);
+    }
+
+    return classify(ctx, expr) === PART.Text;
 }
 
 // A spread object literal expands into per-property bindings only when every member is a

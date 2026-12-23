@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { stripTypeScriptTypes } from 'node:module';
 import { languageService } from '@esportsplus/typescript/compiler';
-import { reactive, read, signal, write } from '@esportsplus/reactivity';
+import { flush, reactive, read, signal, write } from '@esportsplus/reactivity';
 import * as runtime from '../../src';
 import { generateCode } from '../../src/compiler/codegen';
 import { NAMESPACE } from '../../src/compiler/constants';
@@ -43,6 +43,125 @@ afterEach(() => document.body.replaceChildren());
 
 
 describe('compiler emission', () => {
+    describe('a string or number that is all its element holds', () => {
+        const view = (type: string) => `const view = (label: ${type}) => html\`<p>\${label}</p>\`; let value = view;`;
+
+        it.each([['string', "'a'"], ['number', '1'], ["'a' | 'b' | 3", "'a'"]])('writes a %s as the text of its element', async (type) => {
+            let { output } = await compile(view(type));
+
+            expect(output).toMatch(/\.textContent = label/);
+            expect(output).not.toContain('.slot(');
+        });
+
+        it.each(['string | null', 'string | false', 'unknown', 'any', 'boolean', 'Node', 'string | (() => string)'])('leaves a %s to the runtime', async (type) => {
+            expect((await compile(view(type))).output).toContain('.slot(');
+        });
+
+        it('keeps the slot where other content shares the element', async () => {
+            expect((await compile('const view = (label: string) => html`<p><i></i>${label}</p>`; let value = view;')).output).toContain('.slot(');
+        });
+
+        it('proves both branches of a conditional', async () => {
+            let source = (other: string) => `const view = (a: string, b: ${other}) => html\`<p>\${a ? a : b}</p>\`; let value = view;`;
+
+            expect((await compile(source('number'))).output).toContain('.textContent = ');
+            expect((await compile(source('Node'))).output).toContain('.slot(');
+        });
+
+        // Null and undefined stand for what an unchecked index hands over under a string's type
+        it.each([[''], ['x'], [' '], ['<b>'], [0], [-0], [7.5], [NaN], [null], [undefined]])('shows %j as the runtime slot does', async (label) => {
+            let typed = (await compile(view('string'))).value(label),
+                untyped = (await compile(view('unknown'))).value(label);
+
+            expect(typed.outerHTML).toBe(untyped.outerHTML);
+            expect(typed.childNodes.length).toBe(untyped.childNodes.length);
+        });
+    });
+
+    // Text is only written straight to an element for a value fixed when the template renders; whatever a function returns
+    // can change kind from one run to the next
+    describe('an effect whose branches show text or nodes', () => {
+        const STEPS = [0, 1, 0, 2, 1, 3, 0, 4, 2, 5, 1, 1, 0, 0, 5, 4, 3, 2],
+            SHOWN = ['loading', '<b>one</b>', '<i>a</i><i>b</i>', '', '7', '<u>x</u>y'];
+
+        const BRANCHES = `() => {
+            let k = read(step);
+            if (k === 0) { return 'loading'; }
+            if (k === 1) { return html\`<b>\${'one'}</b>\`; }
+            if (k === 2) { return ['a', 'b'].map((x) => html\`<i>\${x}</i>\`); }
+            if (k === 3) { return null; }
+            if (k === 4) { return 7; }
+            return () => html\`<u>\${'x'}</u>y\`;
+        }`;
+
+        const content = (element: Element) => element.innerHTML.replace(/<!--.*?-->/g, '');
+
+        it.each([
+            ['alone in its element', '<p>${EFFECT}</p>', (x: string) => x],
+            ['after other content', '<p><s></s>${EFFECT}</p>', (x: string) => '<s></s>' + x],
+            ['between other content', '<p>${EFFECT}<s></s></p>', (x: string) => x + '<s></s>'],
+            ['beside a fixed text', '<p><q>${label}</q>${EFFECT}</p>', (x: string) => '<q>fixed</q>' + x]
+        ])('switches either way, any number of times: %s', async (_, template, shown) => {
+            let step = signal(0),
+                { output, value } = await compile(
+                    `const view = (label: string) => html\`${template.replace('EFFECT', () => BRANCHES)}\`; let value = view('fixed');`,
+                    { read, step }
+                ),
+                element = mount(value).querySelector('p')!;
+
+            expect(output).toContain('.EffectSlot(');
+
+            for (let k of STEPS) {
+                write(step, k);
+                flush();
+                expect(content(element)).toBe(shown(SHOWN[k]));
+            }
+        });
+
+        it('keeps an effect typed as returning only text an effect', async () => {
+            let step = signal('a'),
+                { output, value } = await compile('let value = html`<p>${(): string => read(step)}</p>`;', { read, step }),
+                element = mount(value).querySelector('p')!;
+
+            expect(output).toContain('.EffectSlot(');
+            expect(output).not.toContain('.textContent = ');
+
+            write(step, 'b');
+            flush();
+            expect(content(element)).toBe('b');
+        });
+
+        it('switches inside the rows of a list, before and after it is emptied', async () => {
+            let items = reactive(['r', 's'] as string[]),
+                step = signal(0),
+                { value } = await compile(
+                    `let value = html\`<ul>${'${'}html.reactive(items, (item: string) => html\`<li>${'${'}${BRANCHES}}</li>\`)}</ul>\`;`,
+                    { items, read, step }
+                ),
+                element = mount(value).querySelector('ul')!,
+                rows = (k: number, n: number) => ('<li>' + SHOWN[k] + '</li>').repeat(n);
+
+            for (let k of STEPS) {
+                write(step, k);
+                flush();
+                expect(content(element)).toBe(rows(k, 2));
+            }
+
+            items.splice(0, items.length);
+            flush();
+            expect(content(element)).toBe('');
+
+            items.push('t', 'u', 'v');
+            write(step, 0);
+            flush();
+            expect(content(element)).toBe(rows(0, 3));
+
+            write(step, 1);
+            flush();
+            expect(content(element)).toBe(rows(1, 3));
+        });
+    });
+
     describe('scale', () => {
         // The declarations a template needs grow with its elements, not with the length of every path to them
         it('walks each shared ancestor of a template of 1000 slots once', async () => {

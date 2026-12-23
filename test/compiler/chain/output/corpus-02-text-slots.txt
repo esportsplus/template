@@ -24,8 +24,8 @@ const pair = (a: string, b: number) => {
 let root_0aradht6 = template_0aradht7() as template_u1.Element,
 element_0aradht8 = root_0aradht6.firstElementChild as template_u1.Element,
 element_0aradht9 = element_0aradht8.nextElementSibling as template_u1.Element;
-template_u1.slot(element_0aradht8, a, 1);
-template_u1.slot(element_0aradht9, b, 1);
+element_0aradht8.textContent = a as unknown as string;
+element_0aradht9.textContent = b as unknown as string;
 return root_0aradht6;
 };
 

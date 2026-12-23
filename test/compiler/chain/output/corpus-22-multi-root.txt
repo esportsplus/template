@@ -8,8 +8,8 @@ const rows = (a: string, b: string) => {
 let root_1ybaj120 = template_1ybaj121(),
 element_1ybaj122 = root_1ybaj120.firstChild as template_u1.Element,
 element_1ybaj123 = element_1ybaj122.nextSibling as template_u1.Element;
-template_u1.slot(element_1ybaj122, a, 1);
-template_u1.slot(element_1ybaj123, b, 1);
+element_1ybaj122.textContent = a as unknown as string;
+element_1ybaj123.textContent = b as unknown as string;
 return root_1ybaj120;
 };
 
@@ -17,8 +17,8 @@ const siblings = (a: string) => {
 let root_1ybaj124 = template_1ybaj125(),
 element_1ybaj126 = root_1ybaj124.firstChild as template_u1.Element,
 element_1ybaj127 = (element_1ybaj126.nextSibling! as template_u1.Element).nextSibling as template_u1.Element;
-template_u1.slot(element_1ybaj126, a, 1);
-template_u1.slot(element_1ybaj127, a, 1);
+element_1ybaj126.textContent = a as unknown as string;
+element_1ybaj127.textContent = a as unknown as string;
 return root_1ybaj124;
 };
 

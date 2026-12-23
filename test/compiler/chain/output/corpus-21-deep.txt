@@ -12,10 +12,10 @@ element_03k0gyh5 = ((element_03k0gyh3.nextElementSibling! as template_u1.Element
 element_03k0gyh6 = element_03k0gyh5.firstElementChild as template_u1.Element,
 element_03k0gyh7 = element_03k0gyh5.nextElementSibling as template_u1.Element,
 element_03k0gyh8 = ((element_03k0gyh2.nextElementSibling! as template_u1.Element).firstElementChild! as template_u1.Element).nextElementSibling as template_u1.Element;
-template_u1.slot(element_03k0gyh4, a, 1);
-template_u1.slot(element_03k0gyh6, b, 1);
-template_u1.slot(element_03k0gyh7, c, 1);
-template_u1.slot(element_03k0gyh8, c, 1);
+element_03k0gyh4.textContent = a as unknown as string;
+element_03k0gyh6.textContent = b as unknown as string;
+element_03k0gyh7.textContent = c as unknown as string;
+element_03k0gyh8.textContent = c as unknown as string;
 template_u1.setProperty(element_03k0gyh6, 'href', b);
 return root_03k0gyh0;
 };

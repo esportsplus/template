@@ -46,7 +46,7 @@ element_0c4qm7c3 = root_0c4qm7c1.firstChild as template_u1.Element;
 element_0c4qm7c3.parentNode!.insertBefore(empty ? template_0c4qm7c4() : template_0c4qm7c5(), element_0c4qm7c3);
 new template_u1.EffectSlot(root_0c4qm7c1, () => state.loading ? template_0c4qm7c6() : state.error ? (() => {
 let root_0c4qm7c7 = template_0c4qm7c8() as template_u1.Element;
-template_u1.slot(root_0c4qm7c7, state.error, 1);
+root_0c4qm7c7.textContent = state.error as unknown as string;
 return root_0c4qm7c7;
 })() : '', 1);
 return root_0c4qm7c1;

@@ -6,7 +6,7 @@ const template_0ep5brp3 = template_u1.template(`<div>`, true);
 
 const button = (primary: boolean, label: string) => {
 let root_0ep5brp0 = template_0ep5brp1() as template_u1.Element;
-template_u1.slot(root_0ep5brp0, label, 1);
+root_0ep5brp0.textContent = label as unknown as string;
 template_u1.setClass(root_0ep5brp0, ["btn", primary ? 'btn--primary' : 'btn--ghost']);
 return root_0ep5brp0;
 };

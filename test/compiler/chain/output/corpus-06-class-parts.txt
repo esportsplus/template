@@ -49,7 +49,7 @@ let ui =  new ReactiveObject_1jcmrqb0();
 
 const item = (kind: string) => {
 let root_1jcmrqb1 = template_1jcmrqb2() as template_u1.Element;
-template_u1.slot(root_1jcmrqb1, kind, 1);
+root_1jcmrqb1.textContent = kind as unknown as string;
 template_u1.setClass(root_1jcmrqb1, ["item", "item--" + (kind), () => ui.active && 'active', () => ui.dense && 'dense']);
 return root_1jcmrqb1;
 };

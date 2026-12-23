@@ -22,7 +22,7 @@ element_10q42c05 = root_10q42c03.firstElementChild as template_u1.Element,
 element_10q42c06 = element_10q42c05.nextElementSibling as template_u1.Element,
 element_10q42c07 = element_10q42c06.firstElementChild as template_u1.Element,
 element_10q42c08 = (element_10q42c06.nextElementSibling! as template_u1.Element).firstElementChild as template_u1.Element;
-template_u1.slot(element_10q42c05, data.id, 1);
+element_10q42c05.textContent = data.id as unknown as string;
 new template_u1.EffectSlot(element_10q42c07, () => data.state.label, 1);
 template_u1.delegate(element_10q42c08, 'click', () => rows.splice(rows.indexOf(data), 1));
 template_u1.delegate(element_10q42c07, 'click', () => write(selected, data.id));

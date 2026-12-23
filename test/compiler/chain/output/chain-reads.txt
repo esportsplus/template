@@ -55,7 +55,7 @@ new template_u1.EffectSlot(root_0lsk63p6, () => reactivity_u0.read(count) + reac
 return root_0lsk63p6;
 })() : (() => {
 let root_0lsk63p8 = template_0lsk63p9() as template_u1.Element;
-template_u1.slot(root_0lsk63p8, state.label, 1);
+root_0lsk63p8.textContent = state.label as unknown as string;
 return root_0lsk63p8;
 })());
 new template_u1.EffectSlot(root_0lsk63p1, () => [reactivity_u0.read(count), reactivity_u0.read(total)].map((value) => {
