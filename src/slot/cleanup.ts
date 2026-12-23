@@ -372,7 +372,16 @@ const claim = (content: Node): VoidFunction[] | null => {
 
             node[CLEANUP] = undefined;
             positions.delete(node);
-            claimed = claimed === null ? fns : claimed.concat(fns);
+
+            // The first node's list is nobody else's from here on, so the rest are added to it in place
+            if (claimed === null) {
+                claimed = fns;
+            }
+            else {
+                for (let j = 0, m = fns.length; j < m; j++) {
+                    claimed.push(fns[j]);
+                }
+            }
 
             if (last === node) {
                 break;

@@ -8,10 +8,31 @@ import type { Owner, Slot } from './cleanup';
 
 
 // A row: its nodes and the root that owns everything its template bound
-type Item = Slot & SlotGroup;
+type Item = Slot & SlotGroup & {
+    // Its place among the rows before a batch that sorts, the order their nodes are in
+    order: number;
+};
 
 
 const EMPTY: never[] = [];
+
+// Up to this many new rows are looked up in the list one by one; past it one walk over the list finds them all
+const FEW = 8;
+
+// Fewer changes than this land one by one: merging them costs more than the rows it could save
+const MERGE = 4;
+
+
+// A row a batch adds, built once every change of the batch is in, unless one of them removed it again. It reads as
+// disposed, so a slot released meanwhile passes over it.
+class Pending<T> {
+    disposed = true;
+    dropped = false;
+    item: Item | null = null;
+
+
+    constructor(readonly value: T) {}
+}
 
 
 // Releases rows and leaves their nodes in place
@@ -124,6 +145,7 @@ class ArraySlot<T> implements Slot {
                     anchor: null,
                     disposed: false,
                     head: null,
+                    order: 0,
                     release: null,
                     state: 0,
                     tail: null,
@@ -178,13 +200,21 @@ class ArraySlot<T> implements Slot {
         // A change that throws (a released row's cleanup) is reported, never thrown: the array drops a listener that
         // throws, and the next change still has to land
         root(() => {
-            for (let i = 0, n = ops.length; i < n; i++) {
+            let i = 0,
+                n = ops.length;
+
+            // A clear drops the changes before it, so it can only come first, where the whole list can go at once
+            while (i < n && (n - i < MERGE || ops[i].op === 'clear')) {
                 try {
-                    this.change(ops[i]);
+                    this.change(ops[i++]);
                 }
                 catch (e) {
                     (errors ??= []).push(e);
                 }
+            }
+
+            if (i < n) {
+                errors = this.merge(ops, i, errors);
             }
         });
 
@@ -277,6 +307,347 @@ class ArraySlot<T> implements Slot {
         let node = this.nodes[index];
 
         return node ? node.tail : this.anchor;
+    }
+
+    // Makes every change of 'ops' from 'from' on to the list of rows before any reaches the document: rows removed are
+    // released, the rows added that are still there are built, in the order they were added, and only then are nodes
+    // placed. A row added and removed within the batch is never built, and any number of sorts moves each row once.
+    private merge(ops: ArrayOp<T>[], from: number, errors: unknown[] | null): unknown[] | null {
+        let added: Pending<T>[] = [],
+            // The rows before 'head', and the last 'tail' rows, are where they were
+            head = this.nodes.length,
+            nodes = this.nodes as (Item | Pending<T>)[],
+            removed: Item[] = [],
+            sorted = false,
+            tail = head;
+
+        const drop = (row: Item | Pending<T>) => {
+            if (row instanceof Pending) {
+                row.dropped = true;
+            }
+            else {
+                removed.push(row);
+            }
+        };
+
+        const pend = (value: T) => {
+            let row = new Pending(value);
+
+            added.push(row);
+
+            return row;
+        };
+
+        const splice = (start: number, count: number, items: T[]) => {
+            let length = nodes.length,
+                n = items.length;
+
+            if (start < 0) {
+                start = 0;
+            }
+            else if (start > length) {
+                start = length;
+            }
+
+            if (count > length - start) {
+                count = length - start;
+            }
+
+            if (start < head) {
+                head = start;
+            }
+
+            if (length - start - count < tail) {
+                tail = length - start - count;
+            }
+
+            for (let i = start, end = start + count; i < end; i++) {
+                drop(nodes[i]);
+            }
+
+            if (n === count) {
+                for (let i = 0; i < n; i++) {
+                    nodes[start + i] = pend(items[i]);
+                }
+            }
+            else if (n === 0) {
+                if (start === 0 && count === 1) {
+                    nodes.shift();
+                }
+                else {
+                    nodes.splice(start, count);
+                }
+            }
+            else if (n === 1) {
+                nodes.splice(start, count, pend(items[0]));
+            }
+            else {
+                let rest = nodes.splice(start);
+
+                for (let i = 0; i < n; i++) {
+                    nodes.push(pend(items[i]));
+                }
+
+                for (let i = count, m = rest.length; i < m; i++) {
+                    nodes.push(rest[i]);
+                }
+            }
+        };
+
+        // Returns whether the order fits the rows; if it does not, they are the array's as it stands, every change in
+        const sort = (order: number[]) => {
+            let n = nodes.length;
+
+            if (order.length !== n) {
+                splice(0, n, this.array.slice());
+                return false;
+            }
+
+            // No sort has moved the rows the batch found, so they are still in the order their nodes are
+            if (!sorted) {
+                sorted = true;
+
+                for (let i = 0; i < n; i++) {
+                    let row = nodes[i];
+
+                    if (!(row instanceof Pending)) {
+                        row.order = i;
+                    }
+                }
+            }
+
+            // oxlint-disable-next-line unicorn/no-new-array -- preallocated to its final length, every slot is written next
+            let next = new Array<Item | Pending<T>>(n);
+
+            for (let i = 0; i < n; i++) {
+                next[i] = nodes[order[i]];
+            }
+
+            head = tail = 0;
+            nodes = next;
+
+            return true;
+        };
+
+        for (let i = from, n = ops.length; i < n; i++) {
+            let fits = true,
+                op = ops[i];
+
+            switch (op.op) {
+                case 'clear':
+                    splice(0, nodes.length, EMPTY);
+                    break;
+                case 'concat':
+                case 'push':
+                    splice(nodes.length, 0, op.items);
+                    break;
+                case 'pop':
+                    splice(nodes.length - 1, 1, EMPTY);
+                    break;
+                case 'reverse': {
+                    let m = nodes.length,
+                        // oxlint-disable-next-line unicorn/no-new-array -- preallocated to its final length, every slot is written next
+                        order = new Array<number>(m);
+
+                    for (let j = 0; j < m; j++) {
+                        order[j] = m - 1 - j;
+                    }
+
+                    fits = sort(order);
+                    break;
+                }
+                case 'set':
+                    splice(op.index, 1, [op.item]);
+                    break;
+                case 'shift':
+                    splice(0, 1, EMPTY);
+                    break;
+                case 'sort':
+                    fits = sort(op.order);
+                    break;
+                case 'splice':
+                    splice(op.start, op.deleteCount, op.items);
+                    break;
+                case 'unshift':
+                    splice(0, 0, op.items);
+                    break;
+            }
+
+            if (!fits) {
+                break;
+            }
+        }
+
+        this.nodes = nodes as Item[];
+
+        try {
+            remove(removed);
+        }
+        catch (e) {
+            (errors ??= []).push(e);
+        }
+
+        let live: Pending<T>[] = [];
+
+        for (let i = 0, n = added.length; i < n; i++) {
+            let row = added[i];
+
+            if (row.dropped) {
+                continue;
+            }
+
+            live.push(row);
+
+            try {
+                row.item = this.template(row.value);
+            }
+            catch (e) {
+                (errors ??= []).push(e);
+            }
+
+            // Its own template disposed the slot, which released the rows that were in the list
+            if (this.disposed) {
+                for (let j = 0, m = live.length; j < m; j++) {
+                    errors = release(live[j].item, errors);
+                }
+
+                return errors;
+            }
+        }
+
+        if (live.length !== 0 || sorted) {
+            try {
+                this.place(nodes, head, nodes.length - tail, live, sorted);
+            }
+            catch (e) {
+                (errors ??= []).push(e);
+            }
+        }
+
+        return errors;
+    }
+
+    // Moves a row's nodes to right after 'previous'
+    private move(row: Item, parent: ParentNode & Node, previous: Node, useMoveBefore: boolean) {
+        let node: Node | null = row.head,
+            ref = previous.nextSibling;
+
+        if (ref === node) {
+            return;
+        }
+
+        while (node) {
+            let next: Node | null = node === row.tail ? null : node.nextSibling;
+
+            if (useMoveBefore) {
+                (parent as any).moveBefore(node, ref);
+            }
+            else {
+                parent.insertBefore(node, ref);
+            }
+
+            node = next;
+        }
+    }
+
+    // Gives the rows 'live' added to nodes[start, end) their items and puts every node there in order. With 'sorted' the
+    // rows that were there before may be out of order as well; otherwise only the new ones have to go in.
+    private place(nodes: (Item | Pending<T>)[], start: number, end: number, live: Pending<T>[], sorted: boolean) {
+        let left = live.length,
+            parent = this.anchor.parentNode;
+
+        // New rows side by side, in the order they were built, are the fragment as it stands
+        if (!sorted && parent !== null && parent !== this.fragment) {
+            let at = nodes.indexOf(live[0], start),
+                n = 0;
+
+            while (n < left && live[n].item !== null && nodes[at + n] === live[n]) {
+                n++;
+            }
+
+            if (n === left) {
+                for (let i = 0; i < n; i++) {
+                    nodes[at + i] = live[i].item!;
+                }
+
+                this.last(at - 1).after(this.fragment);
+
+                return;
+            }
+
+            // A few among many: each goes in at its place, in list order, without reading the rows between them
+            if (left <= FEW && live.every((row) => row.item !== null)) {
+                let places = live.map((row) => nodes.indexOf(row, start)).sort((a, b) => a - b);
+
+                for (let i = 0; i < left; i++) {
+                    let place = places[i],
+                        row = (nodes[place] as Pending<T>).item!;
+
+                    nodes[place] = row;
+                    this.move(row, parent, this.last(place - 1), false);
+                }
+
+                return;
+            }
+        }
+
+        let fresh = sorted ? new Uint8Array(end - start) : null,
+            orders: number[] = [],
+            to = start;
+
+        for (let i = start; i < end; i++) {
+            let row = nodes[i];
+
+            if (row instanceof Pending) {
+                left--;
+
+                // Its template threw: the row is left out
+                if (row.item === null) {
+                    continue;
+                }
+
+                if (fresh !== null) {
+                    fresh[to - start] = 1;
+                }
+                else if (parent !== null) {
+                    this.move(row.item, parent, this.last(to - 1), false);
+                }
+
+                nodes[to++] = row.item;
+            }
+            else {
+                if (fresh !== null) {
+                    orders.push(row.order);
+                }
+                // Nothing left to put in, and no row left out for the rest to close up on
+                else if (left === 0 && to === i) {
+                    return;
+                }
+
+                nodes[to++] = row;
+            }
+        }
+
+        if (to !== end) {
+            nodes.splice(to, end - to);
+        }
+
+        if (fresh === null || parent === null) {
+            return;
+        }
+
+        let keep = new Uint8Array(orders.length),
+            useMoveBefore = parent.isConnected && 'moveBefore' in parent;
+
+        lis(orders, keep);
+
+        for (let i = start, k = 0; i < to; i++) {
+            let isNew = fresh[i - start] === 1;
+
+            if (isNew || keep[k++] === 0) {
+                this.move(nodes[i] as Item, parent, this.last(i - 1), useMoveBefore && !isNew);
+            }
+        }
     }
 
     release() {
