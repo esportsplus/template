@@ -525,6 +525,29 @@ describe('virtual/VirtualSlot', () => {
             expect(indexes()).toEqual([0, 2, 3, 4, 5]);
         });
 
+        it('keeps the elements of rows that stay in the window through splices', async () => {
+            setup(Array.from({ length: 10 }, (_, i) => i));
+
+            await flush();
+
+            deliver([[scroller, 200], ...rows().map((row) => [row, 100] as [Element, number])]);
+            await flush();
+
+            let before = new Map(rows().map((row) => [row.getAttribute('data-index'), row]));
+
+            array.splice(1, 1);
+            array.splice(2, 0, 50);
+            await flush();
+
+            expect(indexes()).toEqual([0, 2, 50, 3, 4]);
+
+            for (let row of rows()) {
+                let index = row.getAttribute('data-index');
+
+                expect(row === before.get(index)).toBe(index !== '50');
+            }
+        });
+
         it('reorders the cache and window after sort', async () => {
             let slot = setup([3, 1, 2, 5, 4]);
 

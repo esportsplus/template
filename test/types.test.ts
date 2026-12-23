@@ -57,7 +57,9 @@ describe('types', () => {
 
         it('types lifecycle listeners with the element', () => {
             let attributes: Attributes<HTMLInputElement> = {
-                    onconnect: (element) => expectTypeOf(element).toEqualTypeOf<HTMLInputElement>(),
+                    onconnect: (element) => {
+                        expectTypeOf(element).toEqualTypeOf<HTMLInputElement>();
+                    },
                     ontick: (dispose, element) => {
                         expectTypeOf(dispose).toEqualTypeOf<VoidFunction>();
                         expectTypeOf(element).toEqualTypeOf<HTMLInputElement>();

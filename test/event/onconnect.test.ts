@@ -182,6 +182,27 @@ describe('event/onconnect', () => {
             expect(released).toHaveBeenCalledTimes(1);
         });
 
+        it('runs the function the listener returns once, when the element is released', () => {
+            let disposeOwner = () => {},
+                element = document.createElement('div') as unknown as Element,
+                stop = vi.fn();
+
+            container.appendChild(element as unknown as Node);
+            root((dispose) => {
+                disposeOwner = dispose;
+                onconnect(element, () => stop);
+            });
+            advanceFrame();
+            advanceFrame();
+
+            expect(stop).not.toHaveBeenCalled();
+
+            disposeOwner();
+            disposeOwner();
+
+            expect(stop).toHaveBeenCalledTimes(1);
+        });
+
         it('stops waiting once its owner is released before the element connects', () => {
             let called = false,
                 disposeOwner = () => {},

@@ -417,13 +417,11 @@ const on = ((target: EventTarget, event: string, listener: Listener, options?: E
 const onconnect = (element: Element, listener: NonNullable<Attributes['onconnect']>): void => {
     let within = running();
 
-    connect(element, () => {
-        listener(
-            element,
-            ((target: EventTarget, event: string, fn: Listener, options?: EventOptions) =>
-                bind(target, event, fn, options, GUARDED, element, within)) as On
-        );
-    });
+    connect(element, () => listener(
+        element,
+        ((target: EventTarget, event: string, fn: Listener, options?: EventOptions) =>
+            bind(target, event, fn, options, GUARDED, element, within)) as On
+    ));
 };
 
 const ondisconnect = (element: Element, listener: NonNullable<Attributes[`ondisconnect`]>) => {

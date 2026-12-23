@@ -385,6 +385,8 @@ html`<div onconnect=${(element, on) => {
   it). While the element is out of the document none of them run, on any target; an element removed by native DOM
   calls is released as [document and window handlers are](#removing-template-content). Each call also returns its own
   disposer and accepts `signal`, for listeners that should stop earlier.
+- **Cleanup:** a function the listener returns runs once, when the element is released. Return nothing when there is
+  nothing to stop.
 - **Composition:** the `onconnect` of each separate attribute object runs; they stack in order. Pass helpers'
   attribute objects separately or as an array rather than merging them with object spread.
 - There is no `on` attribute: an `on` key in a template or attribute object fails the build (or throws at runtime)
@@ -438,8 +440,9 @@ on(matchMedia('(prefers-color-scheme: dark)'), 'change', recolor);
 Custom lifecycle events for DOM attachment:
 
 ```typescript
-// Called when element is added to DOM, with an on() bound to it (see Binding Through onconnect)
-const connect = (handler: (el: HTMLElement, on: On) => void) =>
+// Called when element is added to DOM, with an on() bound to it (see Binding Through onconnect); a function it returns
+// runs when the element is released
+const connect = (handler: (el: HTMLElement, on: On) => VoidFunction | void) =>
     html`<div onconnect="${handler}">Connected</div>`;
 
 // Called when the content that owns the element is released (see Removing Template Content)
@@ -616,7 +619,7 @@ type Attributes<T extends HTMLElement = HTMLElement> = {
     class?: Attribute<T> | Attribute<T>[];
     style?: StyleAttribute<T> | StyleAttribute<T>[];
     on?: never;
-    onconnect?: (element: T, on: typeof import('@esportsplus/template').on) => void;
+    onconnect?: (element: T, on: typeof import('@esportsplus/template').on) => VoidFunction | void;
     ondisconnect?: (element: T) => void;
     onfirstpaint?: (element: T) => void;
     ontick?: (dispose: VoidFunction, element: T) => void;

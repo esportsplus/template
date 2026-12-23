@@ -10,8 +10,9 @@ type Attributes<T extends HTMLElement = HTMLElement> = {
     class?: Attribute<T> | Attribute<T>[];
     // Not an attribute: listeners bind through onconnect's 'on'
     on?: never;
-    // Once, untracked, on the element's first connect; what it binds through 'on' belongs to the element
-    onconnect?: Callback<[element: T, on: On]>;
+    // Once, untracked, on the element's first connect; what it binds through 'on' belongs to the element,
+    // and a function it returns runs when the element is released
+    onconnect?: Callback<[element: T, on: On], VoidFunction | void>;
     ondisconnect?: Callback<[element: T]>;
     // Once, in the frame after the one that first paints the element
     onfirstpaint?: Callback<[element: T]>;

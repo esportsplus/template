@@ -222,16 +222,17 @@ class VirtualSlot<T> implements Slot {
     private applyRange(start: number, end: number) {
         let moved = this.permuted || this.reset || start !== this.start || end !== this.end;
 
-        if (moved) {
+        if (moved || this.dirty) {
             let oldStart = this.start,
                 oldEnd = this.end;
 
             if (this.reset) {
                 this.windowed.splice(0, untracked(this.windowed).length, ...this.array.slice(start, end));
             }
-            // Before the range check: a permutation can bring rows from anywhere in the old window into the new one
-            else if (this.permuted) {
-                this.rearrange(start, end);
+            // Before the range check: a change can bring rows from anywhere in the old window into the new one. Rows whose
+            // items are still in view keep their nodes, state and measured sizes; only items new to the window are built.
+            else if (this.dirty || this.permuted) {
+                this.windowed.reconcile(this.array.slice(start, end));
             }
             else if (end <= oldStart || start >= oldEnd) {
                 this.windowed.splice(0, untracked(this.windowed).length, ...this.array.slice(start, end));
@@ -257,11 +258,9 @@ class VirtualSlot<T> implements Slot {
             this.start = start;
             this.end = end;
 
-            write(this.rangeSignal, [start, end]);
-        }
-
-        if (this.dirty) {
-            this.patch(start);
+            if (moved) {
+                write(this.rangeSignal, [start, end]);
+            }
         }
 
         if (moved || this.dirty || this.resync) {
@@ -452,36 +451,6 @@ class VirtualSlot<T> implements Slot {
         this.commit();
     }
 
-    private patch(start: number) {
-        let current = this.windowed,
-            desired = this.array,
-            n = untracked(current).length,
-            i = 0;
-
-        while (i < n && current[i] === desired[start + i]) {
-            i++;
-        }
-
-        let j = n - 1;
-
-        while (j >= i && current[j] === desired[start + j]) {
-            j--;
-        }
-
-        if (i > j) {
-            return;
-        }
-
-        // oxlint-disable-next-line unicorn/no-new-array -- preallocated to its final length, every slot is written next
-        let items = new Array<T>(j - i + 1);
-
-        for (let k = i; k <= j; k++) {
-            items[k - i] = desired[start + k];
-        }
-
-        current.splice(i, j - i + 1, ...items);
-    }
-
     // 'order' null reverses
     private permute(order: number[] | null) {
         let length = this.cache.length,
@@ -507,77 +476,6 @@ class VirtualSlot<T> implements Slot {
         }
 
         return true;
-    }
-
-    // Brings the window to the array's [start, end) after a sort or reverse, which mostly shows the same items in a new
-    // order. Rows whose items left are removed a run at a time, those still in view move into place in one sort, keeping
-    // their nodes, state and measured sizes, and only items new to the window are built. An item shown twice can't be
-    // told apart from itself by a sort, so such a window is replaced whole.
-    private rearrange(start: number, end: number) {
-        let current = this.windowed,
-            desired = this.array.slice(start, end),
-            position = new Map<T, number>();
-
-        for (let i = 0, n = desired.length; i < n; i++) {
-            if (position.has(desired[i])) {
-                current.splice(0, untracked(current).length, ...desired);
-                return;
-            }
-
-            position.set(desired[i], i);
-        }
-
-        // From the end, so a removal leaves the indices still to visit alone. An item already met is a duplicate row.
-        let seen = new Set<T>();
-
-        for (let i = untracked(current).length - 1; i >= 0; i--) {
-            if (position.has(current[i]) && !seen.has(current[i])) {
-                seen.add(current[i]);
-                continue;
-            }
-
-            let from = i;
-
-            while (from > 0 && (!position.has(current[from - 1]) || seen.has(current[from - 1]))) {
-                from--;
-            }
-
-            current.splice(from, i - from + 1);
-            i = from;
-        }
-
-        let kept = untracked(current);
-
-        for (let i = 1, n = kept.length; i < n; i++) {
-            if (position.get(kept[i - 1])! > position.get(kept[i])!) {
-                current.sort((a, b) => position.get(a)! - position.get(b)!);
-                break;
-            }
-        }
-
-        // The kept rows are now an in-order subsequence of 'desired': fill each gap before the next kept row
-        for (let i = 0, n = desired.length; i < n;) {
-            let length = untracked(current).length;
-
-            if (i < length && current[i] === desired[i]) {
-                i++;
-                continue;
-            }
-
-            let to = i;
-
-            if (i < length) {
-                while (to < n && desired[to] !== current[i]) {
-                    to++;
-                }
-            }
-            else {
-                to = n;
-            }
-
-            current.splice(i, 0, ...desired.slice(i, to));
-            i = to;
-        }
     }
 
     private readOffset() {
