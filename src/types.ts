@@ -3,6 +3,7 @@ import { ArraySlot } from './slot';
 
 
 // Attribute effects run with the element they are bound to
+// oxlint-disable-next-line typescript/no-explicit-any -- public type: 'any' lets a function of any arity in, typed or not
 type Attribute<T extends HTMLElement = HTMLElement> = Callback<[element: T], Primitive | Primitive[]> | ((...args: any[]) => void) | Primitive;
 
 type Attributes<T extends HTMLElement = HTMLElement> = {
@@ -74,13 +75,13 @@ type SlotGroup = {
 type Style = Record<string, Primitive>;
 
 type StyleAttribute<T extends HTMLElement = HTMLElement> =
+    // oxlint-disable-next-line typescript/no-explicit-any -- public type, as Attribute's
     Callback<[element: T], Primitive | Style | (Primitive | Style)[]> | ((...args: any[]) => void) | Primitive | Style;
 
 
 export type {
     Attribute, Attributes,
     Effect, Element, EventOptions,
-    Handler,
     On,
     Renderable,
     SlotGroup,

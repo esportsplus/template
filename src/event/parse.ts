@@ -51,4 +51,4 @@ const parse = (name: `on${string}`): Key => {
 
 
 export default parse;
-export type { Hook, Key, Route };
+export type { Key, Route };

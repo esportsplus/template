@@ -5,6 +5,7 @@ import { ArraySlot } from './slot';
 import type { VirtualOptions, VirtualSlot } from './virtual';
 
 
+// oxlint-disable-next-line typescript/no-explicit-any -- public type: a virtual list of any row type is a value
 type Values<T> = ArraySlot<T extends unknown[] ? T : never> | Attribute | Attributes | Renderable<T> | VirtualSlot<any>;
 
 

@@ -8,15 +8,30 @@ import type { Handshake, HmrState } from '../hmr';
 import { PACKAGE_NAME, UNCOMPILED } from '../constants';
 
 
+// What the plugin reads of Vite's config, the user's or the resolved one
+type Config = {
+    command?: string;
+    optimizeDeps?: { exclude?: string[]; include?: string[] };
+    server?: { hmr?: unknown };
+} | undefined;
+
+type HotServer = Record<'hot' | 'ws', { send(payload: { type: 'full-reload' }): void }>;
+
+// The host's hot update context, with what this plugin reads of Vite's beside it
+type HotUpdate = Parameters<ReturnType<ReturnType<typeof plugin.vite>>['handleHotUpdate']>[0] & {
+    modules: { isSelfAccepting?: boolean }[];
+    server: HotServer;
+};
+
 type VitePlugin = {
-    config: (config: any, env: { command: string }) => { optimizeDeps: { include: string[] } } | undefined;
-    configResolved: (config: any) => void;
+    config: (config: unknown, env: { command: string }) => { optimizeDeps: { include: string[] } } | undefined;
+    configResolved: (config: unknown) => void;
     enforce: 'pre';
-    handleHotUpdate: (ctx: any) => any;
+    handleHotUpdate: <C extends { modules: unknown[] }>(ctx: C) => C['modules'] | undefined;
     name: string;
     transform: {
         filter: { id: { exclude: RegExp[]; include: RegExp } };
-        handler: (this: unknown, code: string, id: string, options?: { ssr?: boolean }) => Promise<{ code: string; map: unknown } | null>;
+        handler: (this: unknown, code: string, id: string, options?: { ssr?: boolean | undefined }) => Promise<{ code: string; map: unknown } | null>;
     };
     watchChange: (id: string) => void;
 };
@@ -60,7 +75,7 @@ export default ({ root }: { root?: string } = {}) => {
             uncompiled: [UNCOMPILED]
         })({ root });
 
-    const reload = (server: any) => {
+    const reload = (server: HotServer) => {
         let now = Date.now();
 
         if (now - lastReload < RELOAD_WINDOW) {
@@ -75,23 +90,24 @@ export default ({ root }: { root?: string } = {}) => {
         ...vitePlugin,
         // Served template modules import the HMR runtime, which the compiler injects after Vite's dependency scan
         // has run; listed up front, it is pre-bundled with the rest instead of discovered late with a page reload
-        config(config: any, { command }: { command: string }) {
-            let { exclude = [], include = [] } = config?.optimizeDeps ?? {};
+        config(config: unknown, { command }: { command: string }) {
+            let { exclude = [], include = [] } = (config as Config)?.optimizeDeps ?? {};
 
-            if (command !== 'serve' || config?.server?.hmr === false || include.includes(HMR_PACKAGE) || exclude.includes(HMR_PACKAGE)) {
+            if (command !== 'serve' || (config as Config)?.server?.hmr === false || include.includes(HMR_PACKAGE) || exclude.includes(HMR_PACKAGE)) {
                 return undefined;
             }
 
             return { optimizeDeps: { include: [HMR_PACKAGE] } };
         },
-        configResolved(config: any) {
+        configResolved(config: unknown) {
             vitePlugin.configResolved(config);
-            isDev = config?.command === 'serve' && config?.server?.hmr !== false;
+            isDev = (config as Config)?.command === 'serve' && (config as Config)?.server?.hmr !== false;
         },
-        handleHotUpdate(ctx: any) {
-            let { file, modules, server } = ctx,
+        // Generic in the context, so it stays assignable to Vite's own hook without naming Vite's types
+        handleHotUpdate<C extends { modules: unknown[] }>(ctx: C): C['modules'] | undefined {
+            let { file, modules, server } = ctx as unknown as HotUpdate,
                 // Modules compiled against the changed file are updated with it
-                result = vitePlugin.handleHotUpdate(ctx);
+                result = vitePlugin.handleHotUpdate<unknown>(ctx as unknown as HotUpdate);
 
             // CSS/SCSS and non-script assets keep Vite's default HMR path.
             if (!FILE_REGEX.test(file) || file.includes('node_modules')) {
@@ -117,7 +133,7 @@ export default ({ root }: { root?: string } = {}) => {
         transform: {
             // Lets Vite skip every other module without calling in
             filter: { id: { exclude: [REGEX_NODE_MODULES, REGEX_VIRTUAL], include: REGEX_SCRIPT } },
-            async handler(this: unknown, code: string, id: string, options?: { ssr?: boolean }) {
+            async handler(this: unknown, code: string, id: string, options?: { ssr?: boolean | undefined }) {
                 let query = id.indexOf('?'),
                     path = query === -1 ? id : id.slice(0, query);
 

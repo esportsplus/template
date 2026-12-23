@@ -8,6 +8,7 @@ import { clone, EMPTY_FRAGMENT, marker as MARKER, untracked } from '../utilities
 import { create, extent, index, insert, offset, remove, reorder, set, size } from './cache';
 import type { Cache } from './cache';
 import { INDEX, observe, SIZE, SLOT, unobserve } from './measure';
+import type { Measured } from './measure';
 
 
 type Align = 'start' | 'center' | 'end';
@@ -109,7 +110,7 @@ class VirtualSlot<T> implements Slot {
                     head = (frag.nodeType === 11 ? frag.firstChild : frag) as unknown as Element;
 
                 if (head) {
-                    (head as any)[SLOT] = this;
+                    head[SLOT] = this;
                     ondisconnect(head, () => unobserve(head));
                 }
 
@@ -403,10 +404,10 @@ class VirtualSlot<T> implements Slot {
             measured = false;
 
         while (node && node !== this.spacerBottom) {
-            let target = node as any;
+            let target = node as Measured;
 
             if (target[SLOT] === this && target[SIZE] === undefined) {
-                let at = target[INDEX] as number | undefined;
+                let at = target[INDEX];
 
                 if (at !== undefined) {
                     let height = (node as HTMLElement).offsetHeight;
@@ -791,7 +792,7 @@ class VirtualSlot<T> implements Slot {
             at = this.start;
 
         while (node && node !== this.spacerBottom) {
-            if ((node as any)[SLOT] === this) {
+            if ((node as Measured)[SLOT] === this) {
                 observe(node as unknown as Element, this, at);
                 at++;
             }

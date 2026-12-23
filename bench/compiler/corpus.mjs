@@ -6,7 +6,7 @@
 //
 // --package is a template package dir holding `package.json` and a built `build/` (default: this repo,
 // see bench/compiled/snapshot.mjs).
-import { cpSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -29,7 +29,7 @@ function median(values) {
 function counting(checker, counts) {
     return new Proxy(checker, {
         get(target, key) {
-            let value = Reflect.get(target, key);
+            let value = target[key];
 
             if (typeof value !== 'function') {
                 return value;
@@ -84,8 +84,10 @@ let build = join(workspace, 'node_modules/@esportsplus/template/build/compiler')
     { findTemplateArtifacts } = await import(pathToFileURL(join(build, 'ts-parser.js')).href),
     template = (await import(pathToFileURL(join(build, 'index.js')).href)).default,
     config = join(workspace, 'tsconfig.json'),
-    opened = languageService.open(config),
-    { checker, program } = opened.project,
+    first = join(workspace, 'src', files[0]),
+    // The corpus is on disk already, so staging one file as it stands leases the whole project's program
+    lease = await languageService.update(config, first, readFileSync(first, 'utf8')),
+    { checker, program } = lease,
     counts = new Map(),
     // One pass over the corpus as a build makes it: every file transformed once against the same program
     counted = counting(checker, counts),
@@ -95,23 +97,23 @@ let build = join(workspace, 'node_modules/@esportsplus/template/build/compiler')
 try {
     for (let i = 0, n = files.length; i < n; i++) {
         let path = join(workspace, 'src', files[i]),
-            sourceFile = program.getSourceFile(path),
+            sourceFile = await program.getSourceFile(path),
             times = [];
 
         if (!sourceFile) {
             throw new Error(`Corpus: '${path}' is not in the program!`);
         }
 
-        generateCode(findTemplateArtifacts(sourceFile, counted, program), sourceFile, counted, program);
+        await generateCode(await findTemplateArtifacts(sourceFile, counted, program), sourceFile, counted, program);
 
         for (let j = 0; j < 3; j++) {
-            generateCode(findTemplateArtifacts(sourceFile, checker, program), sourceFile, checker);
+            await generateCode(await findTemplateArtifacts(sourceFile, checker, program), sourceFile, checker, program);
         }
 
         for (let j = 0; j < iterations; j++) {
             let start = performance.now();
 
-            generateCode(findTemplateArtifacts(sourceFile, checker, program), sourceFile, checker);
+            await generateCode(await findTemplateArtifacts(sourceFile, checker, program), sourceFile, checker, program);
             times.push(performance.now() - start);
         }
 
@@ -121,7 +123,7 @@ try {
         total += ms;
 
         if (values.emit) {
-            let result = coordinator.transform(
+            let result = await coordinator.transform(
                     [reactivity, template],
                     sourceFile.getFullText(),
                     sourceFile,
@@ -137,7 +139,8 @@ try {
     }
 }
 finally {
-    opened.dispose();
+    lease.release();
+    await languageService.dispose();
 }
 
 let pad = Math.max(...files.map((f) => f.length));

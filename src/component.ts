@@ -16,12 +16,15 @@ interface Factory<A, C, R, P = {}> {
 
 export default <
     A extends Attributes,
+    // oxlint-disable-next-line typescript/no-explicit-any -- public default: content of any value type
     C = Renderable<any>,
     const P extends Record<PropertyKey, unknown> = {},
     Context = { attributes?: A, content?: C }
 >(
     // `A` stays naked so annotated union attributes infer intact
-    template: (this: Context, attributes: A, content: C) => Renderable<any>,
+    template: (this: Context, attributes: A, content: C) =>
+        // oxlint-disable-next-line typescript/no-explicit-any -- public type: a template returns content of any value type
+        Renderable<any>,
     properties?: P
 ) => {
     function factory(): ReturnType<typeof template>;
@@ -39,8 +42,8 @@ export default <
 
     if (properties) {
         // Bound presets keep the assigned properties; `this` is the (possibly HMR wrapped) factory
-        let bind = function(this: Function, context: Context) {
-                return Object.assign(Function.prototype.bind.call(this, context), properties, { bind });
+        let bind = function(this: VoidFunction, context: Context): unknown {
+                return Object.assign(Function.prototype.bind.call(this, context) as object, properties, { bind });
             };
 
         Object.assign(factory, properties, { bind });

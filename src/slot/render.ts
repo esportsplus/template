@@ -19,31 +19,31 @@ export default function render(value: unknown): Node {
         // The slot inserts after the anchor, so the anchor needs a parent first. The closing text node keeps the slot's
         // content inside an enclosing group: content landing after the group's last node would outlive its detach.
         fragment.append(anchor, text(''));
-        new EffectSlot(anchor, value as (...args: any[]) => any);
+        new EffectSlot(anchor, value as () => unknown);
 
         return fragment;
     }
 
     if (typeof value !== 'object') {
-        return text(value as any);
+        return text(value as string);
     }
 
-    if ((value as any)[ARRAY_SLOT] === true) {
+    if ((value as { [ARRAY_SLOT]?: unknown })[ARRAY_SLOT] === true) {
         return (value as ArraySlot<unknown>).fragment;
     }
 
-    if ((value as any).nodeType !== undefined) {
+    if ((value as { nodeType?: unknown }).nodeType !== undefined) {
         return value as Node;
     }
 
-    let n = (value as any).length;
+    let n = (value as { length: number }).length;
 
     if (typeof n === 'number') {
         if (n === 0) {
             return EMPTY_FRAGMENT;
         }
         else if (n === 1) {
-            return render((value as any)[0]);
+            return render((value as unknown[])[0]);
         }
     }
 
@@ -67,5 +67,5 @@ export default function render(value: unknown): Node {
         return fragment;
     }
 
-    return text(value as any);
+    return text(value as unknown as string);
 };

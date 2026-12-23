@@ -540,7 +540,7 @@ class ArraySlot<T> implements Slot {
             let next: Node | null = node === row.tail ? null : node.nextSibling;
 
             if (useMoveBefore) {
-                (parent as any).moveBefore(node, ref);
+                parent.moveBefore(node, ref);
             }
             else {
                 parent.insertBefore(node, ref);
@@ -723,7 +723,7 @@ class ArraySlot<T> implements Slot {
                 let prev: Node | null = node === group.head ? null : node.previousSibling;
 
                 if (useMoveBefore) {
-                    (parent as any).moveBefore(node, ref);
+                    parent.moveBefore(node, ref);
                 }
                 else {
                     parent.insertBefore(node, ref);

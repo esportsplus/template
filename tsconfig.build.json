@@ -5,5 +5,18 @@
         ],
         "removeComments": false
     },
-    "extends": "@esportsplus/typescript/tsconfig.package.json"
+    "extends": "@esportsplus/typescript/tsconfig.package.json",
+    "tsc-guard": {
+        "deadcode": {
+            "ignore": [
+                "src/compiler/codegen.ts#resolve",
+                "src/compiler/codegen.ts#rewriteExpression",
+                "src/compiler/parser.ts#AttributeMetadata",
+                "src/slot/cleanup.ts#parent",
+                "src/slot/cleanup.ts#sweep",
+                "src/types.ts#Effect",
+                "src/utilities.ts#fragment"
+            ]
+        }
+    }
 }

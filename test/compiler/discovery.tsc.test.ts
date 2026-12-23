@@ -105,7 +105,7 @@ function consumer([imports, tag, parameter]: Form): string {
         'const state = reactive({ count: 1 });',
         parameter
             ? `export default async (label: string) => ((${parameter[0]}: typeof import('${parameter[1]}')) => ${template})(await import('${parameter[1]}'));`
-            : `export default (label: string) => ${template};`,
+            : `export default ${tag.includes('await') ? 'async ' : ''}(label: string) => ${template};`,
         'export const count = () => state.count;'
     ].join('\n');
 }

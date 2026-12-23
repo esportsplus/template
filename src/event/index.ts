@@ -12,13 +12,16 @@ import type { Key, Route } from './parse';
 
 
 // Delegated bindings chain on their element under the registration's key; the rest chain on the registration
-type Binding = { flags: number; listener: Function | undefined; next: Binding | null; release: VoidFunction };
+type Binding = { flags: number; listener: Listener | undefined; next: Binding | null; release: VoidFunction };
 
 // A slot of its own so a dispatch that finds its element removed can heal what owned it
 type Guarded = Binding & Slot & { anchor: Element };
 
 // Typed per key, so a handler written in a template or an inline attribute object takes its event's type
 type Keyed<P extends string> = <E extends string>(element: Element, event: E, listener: Attributes[`${P}${E}`], options?: Once) => void;
+
+// Any handler, called as every binding calls one: with its element or target as 'this'
+type Listener = (this: unknown, event: Event, dispose: VoidFunction) => unknown;
 
 type Member = Binding & {
     anchor: Element | null;
@@ -72,7 +75,7 @@ function attribute(options: Once | undefined) {
 function bind(
     target: EventTarget,
     event: string,
-    listener: Function,
+    listener: Listener,
     options: EventOptions | undefined,
     flags: number,
     owner: Element | null,
@@ -110,7 +113,7 @@ function bind(
 function chain(
     registration: Registration,
     node: Element,
-    listener: Function,
+    listener: Listener,
     flags: number,
     owner: Element | null,
     within: Owner | null,
@@ -313,7 +316,7 @@ function run(binding: Binding | null, e: Event, node: Element | null, errors: un
 function subscribe(
     registration: Registration,
     target: EventTarget,
-    listener: Function,
+    listener: Listener,
     flags: number,
     owner: Element | null,
     within: Owner | null,
@@ -398,15 +401,15 @@ function subscribe(
 
 // delegate, direct, ondocument and onwindow bind event attribute keys as routed by ./parse, which is what the compiler
 // emits: one binding per element and event, a later one replacing the earlier, released with the element
-const delegate = ((element: Element, event: string, listener: Function, options?: Once) => {
+const delegate = ((element: Element, event: string, listener: Listener, options?: Once) => {
     chain(documents[event] ?? registration(document, event, false, undefined), element, listener, attribute(options), element, null, undefined);
 }) as Keyed<'on'>;
 
-const direct = ((element: Element, event: string, listener: Function, options?: Once) => {
+const direct = ((element: Element, event: string, listener: Listener, options?: Once) => {
     subscribe(registration(element, event, false, undefined), element, listener, attribute(options), element, null, undefined);
 }) as Keyed<'on'>;
 
-const on = ((target: EventTarget, event: string, listener: Function, options?: EventOptions) =>
+const on = ((target: EventTarget, event: string, listener: Listener, options?: EventOptions) =>
     bind(target, event, listener, options, 0, null, null)) as On;
 
 // Once the element first connects, 'listener' gets it and an on() whose bindings are guarded by the element and released
@@ -417,7 +420,7 @@ const onconnect = (element: Element, listener: NonNullable<Attributes['onconnect
     connect(element, () => {
         listener(
             element,
-            ((target: EventTarget, event: string, fn: Function, options?: EventOptions) =>
+            ((target: EventTarget, event: string, fn: Listener, options?: EventOptions) =>
                 bind(target, event, fn, options, GUARDED, element, within)) as On
         );
     });
@@ -428,11 +431,11 @@ const ondisconnect = (element: Element, listener: NonNullable<Attributes[`ondisc
 };
 
 // Run only while the element is in the document
-const ondocument = ((element: Element, event: string, listener: Function, options?: Once) => {
+const ondocument = ((element: Element, event: string, listener: Listener, options?: Once) => {
     subscribe(documents[event] ?? registration(document, event, false, undefined), document, listener, attribute(options) | GUARDED, element, running(), undefined);
 }) as Keyed<'ondocument'>;
 
-const onwindow = ((element: Element, event: string, listener: Function, options?: Once) => {
+const onwindow = ((element: Element, event: string, listener: Listener, options?: Once) => {
     subscribe(registration(window, event, false, undefined), window, listener, attribute(options) | GUARDED, element, running(), undefined);
 }) as Keyed<'onwindow'>;
 
@@ -440,7 +443,7 @@ const onwindow = ((element: Element, event: string, listener: Function, options?
 let hooks = { onconnect, ondisconnect, onfirstpaint, ontick },
     // What each key parsed to: a spread binds the same few keys on every element it reaches
     parsed = new Map<string, Key>(),
-    routes: Record<Route, (element: Element, event: string, listener: Function, options?: Once) => void> = {
+    routes: Record<Route, (element: Element, event: string, listener: Listener, options?: Once) => void> = {
         delegate,
         direct,
         ondocument,
@@ -459,7 +462,7 @@ const runtime = <E extends `on${string}`>(element: Element, name: E, listener: A
         hooks[key.route](element, listener as never);
     }
     else {
-        routes[key.route](element, key.event, listener as Function, key.once ? OPTIONS_ONCE : undefined);
+        routes[key.route](element, key.event, listener as Listener, key.once ? OPTIONS_ONCE : undefined);
     }
 };
 

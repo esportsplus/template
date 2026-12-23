@@ -272,7 +272,7 @@ function reactive(ctx: Context, element: Element, name: string, value: unknown, 
             return;
         }
 
-        let v = (value as Function)(element);
+        let v = (value as (element: Element) => unknown)(element);
 
         // A class or style list takes a returned array or style object whole, as one diff and one write
         if (part !== null) {
@@ -504,7 +504,7 @@ const setList = (element: Element, name: 'class' | 'style', value: unknown) => {
     // A static array can hold functions, so each entry binds on its own
     else if (isArray(value)) {
         for (let i = 0, n = value.length; i < n; i++) {
-            let v = value[i];
+            let v: unknown = value[i];
 
             if (empty(v)) {
                 continue;
@@ -573,7 +573,7 @@ const setProperties = function (
             }
             else if (typeof value === 'function') {
                 if (name[0] === 'o' && name[1] === 'n') {
-                    runtime(element, name as `on${string}`, value as Function);
+                    runtime(element, name as `on${string}`, value);
                 }
                 else {
                     reactive(context(element), element, name, value, null);

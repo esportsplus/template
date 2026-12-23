@@ -24,7 +24,7 @@ describe('types', () => {
                     }
                 };
 
-            expect(attributes).toBeDefined();
+            expect(Object.keys(attributes)).toEqual(['onceinput', 'onclick', 'onkeydown']);
         });
 
         it('types document events with the element as this', () => {
@@ -38,7 +38,7 @@ describe('types', () => {
                     }
                 };
 
-            expect(attributes).toBeDefined();
+            expect(Object.keys(attributes)).toEqual(['oncedocumentvisibilitychange', 'ondocumentclick']);
         });
 
         it('types window events with the element as this', () => {
@@ -52,7 +52,7 @@ describe('types', () => {
                     }
                 };
 
-            expect(attributes).toBeDefined();
+            expect(Object.keys(attributes)).toEqual(['oncewindowstorage', 'onwindowresize']);
         });
 
         it('types lifecycle listeners with the element', () => {
@@ -64,7 +64,7 @@ describe('types', () => {
                     }
                 };
 
-            expect(attributes).toBeDefined();
+            expect(Object.keys(attributes)).toEqual(['onconnect', 'ontick']);
         });
 
         it('passes every listener a disposer', () => {
@@ -77,7 +77,7 @@ describe('types', () => {
                     }
                 };
 
-            expect(attributes).toBeDefined();
+            expect(Object.keys(attributes)).toEqual(['onclick', 'ondocumentkeydown']);
         });
 
         it('types onconnect with the element and an on() bound to it', () => {
@@ -88,7 +88,7 @@ describe('types', () => {
                     }
                 };
 
-            expect(attributes).toBeDefined();
+            expect(Object.keys(attributes)).toEqual(['onconnect']);
         });
 
         it('rejects an on key', () => {
@@ -97,7 +97,7 @@ describe('types', () => {
                     on: () => {}
                 };
 
-            expect(attributes).toBeDefined();
+            expect(Object.keys(attributes)).toEqual(['on']);
         });
 
         it('rejects onactive keys', () => {
@@ -106,7 +106,7 @@ describe('types', () => {
                     onactivewheel: () => {}
                 };
 
-            expect(attributes).toBeDefined();
+            expect(Object.keys(attributes)).toEqual(['onactivewheel']);
         });
     });
 
@@ -210,7 +210,7 @@ describe('types', () => {
                     style: [(element: HTMLInputElement) => `width: ${element.size}ch`]
                 };
 
-            expect(attributes).toBeDefined();
+            expect(Object.keys(attributes)).toEqual(['class', 'style']);
         });
 
         it('passes a disposer to content effects', () => {

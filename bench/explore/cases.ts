@@ -89,7 +89,7 @@ const cases: Case[] = [
                     let f = ctx.fragment.cloneNode(true) as DocumentFragment,
                         tr = f.firstChild as Element;
 
-                    void tr.firstChild;
+                    tr.firstChild;
                     ctx.sink.appendChild(f);
 
                     if (++ctx.i === 1000) {
@@ -103,7 +103,7 @@ const cases: Case[] = [
                 fn: (ctx) => {
                     let tr = ctx.element.cloneNode(true) as Element;
 
-                    void tr.firstChild;
+                    tr.firstChild;
                     ctx.sink.appendChild(tr);
 
                     if (++ctx.i === 1000) {
@@ -145,25 +145,25 @@ const cases: Case[] = [
         variants: [
             {
                 fn: (ctx) => {
-                    void ctx.tr.firstChild.nextSibling.nextSibling.nextSibling.nextSibling;
+                    ctx.tr.firstChild.nextSibling.nextSibling.nextSibling.nextSibling;
                 },
                 name: 'firstChild.nextSibling x4'
             },
             {
                 fn: (ctx) => {
-                    void ctx.tr.childNodes[4];
+                    ctx.tr.childNodes[4];
                 },
                 name: 'childNodes[4]'
             },
             {
                 fn: (ctx) => {
-                    void ctx.tr.firstChild.nextSibling;
+                    ctx.tr.firstChild.nextSibling;
                 },
                 name: 'firstChild.nextSibling (index 1, for scale)'
             },
             {
                 fn: (ctx) => {
-                    void ctx.tr.childNodes[1];
+                    ctx.tr.childNodes[1];
                 },
                 name: 'childNodes[1] (index 1, for scale)'
             }
@@ -177,13 +177,13 @@ const cases: Case[] = [
         variants: [
             {
                 fn: (ctx) => {
-                    void ctx.div.firstElementChild.nextElementSibling.nextElementSibling;
+                    ctx.div.firstElementChild.nextElementSibling.nextElementSibling;
                 },
                 name: 'firstElementChild.nextElementSibling x2'
             },
             {
                 fn: (ctx) => {
-                    void ctx.div.firstChild.nextSibling.nextSibling;
+                    ctx.div.firstChild.nextSibling.nextSibling;
                 },
                 name: 'firstChild.nextSibling x2'
             }
@@ -335,6 +335,7 @@ const cases: Case[] = [
                         state.static += (state.static ? ' ' : '') + parts[i];
                     }
 
+                    // oxlint-disable-next-line typescript/no-meaningless-void-operator -- keeps the value in use, adding no work to time
                     void state;
                 },
                 name: 'getAttribute + split + trim + join (collect)'
@@ -343,6 +344,7 @@ const cases: Case[] = [
                 fn: () => {
                     let state = { dynamic: new Set<string>(), static: STATIC_CLASSES };
 
+                    // oxlint-disable-next-line typescript/no-meaningless-void-operator -- keeps the value in use, adding no work to time
                     void state;
                 },
                 name: 'assign the compile-time string'
@@ -376,7 +378,9 @@ const cases: Case[] = [
                         c = el[STORE] ??= { element: el },
                         state = { cold: { danger: true }, raw: ctx.i };
 
+                    // oxlint-disable-next-line typescript/no-meaningless-void-operator -- keeps the value in use, adding no work to time
                     void c;
+                    // oxlint-disable-next-line typescript/no-meaningless-void-operator -- keeps the value in use, adding no work to time
                     void state;
                     ctx.i++;
                 },

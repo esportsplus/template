@@ -1,4 +1,25 @@
 {
     "extends": ["./node_modules/@esportsplus/typescript/oxlintrc.json"],
-    "ignorePatterns": ["bench/compiler/corpus/**", "storage/**", "test/compiler/chain/**"]
+    "ignorePatterns": ["bench/compiler/corpus/**", "storage/**", "test/compiler/chain/**"],
+    "overrides": [
+        {
+            "files": ["bench/**", "test/**"],
+            "rules": {
+                "typescript/no-explicit-any": "off",
+                "typescript/no-unsafe-argument": "off",
+                "typescript/no-unsafe-assignment": "off",
+                "typescript/no-unsafe-call": "off",
+                "typescript/no-unsafe-function-type": "off",
+                "typescript/no-unsafe-member-access": "off",
+                "typescript/no-unsafe-return": "off"
+            }
+        },
+        {
+            // Called through Reflect: a component's own properties may include one named 'apply' or 'call'
+            "files": ["src/hmr.ts"],
+            "rules": {
+                "standards/no-reflect-apply": "off"
+            }
+        }
+    ]
 }

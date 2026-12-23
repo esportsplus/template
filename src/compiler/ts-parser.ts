@@ -297,4 +297,4 @@ const unwrap = (node: ts.Expression): ts.Expression => {
 
 
 export { entrypointOf, extractTemplateParts, findTemplateArtifacts, isHtmlTemplate, unwrap };
-export type { Artifacts, ReactiveCallInfo, TemplateInfo };
+export type { Artifacts };

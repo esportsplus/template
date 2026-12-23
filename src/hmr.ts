@@ -6,14 +6,14 @@ import { clone, EMPTY_FRAGMENT } from './utilities';
 
 
 type Entry = {
-    current: Function | null;
+    current: Implementation | null;
     exportId: string;
     fragment: DocumentFragment | null;
     instances: Set<Instance>;
     kind: 'callable' | 'eager' | 'factory';
     moduleId: string;
-    pending: Function | null;
-    wrapper: Function | null;
+    pending: Implementation | null;
+    wrapper: Implementation | null;
 };
 
 // Owned by whatever was building when the factory ran; 'dispose' releases the current implementation's content, which
@@ -25,10 +25,16 @@ type Instance = Slot & {
     start: Comment;
 };
 
+// An implementation, called with whatever its wrapper was
+type Implementation = (this: unknown, ...args: unknown[]) => unknown;
+
 type Invocation = {
     args: unknown[];
     thisArg: unknown;
 };
+
+// oxlint-disable-next-line typescript/no-unsafe-function-type -- public signature: any function, whatever its parameters
+type Register = (moduleId: string, exportId: string, getImpl: () => Function) => Function;
 
 
 let entries = new Map<string, Entry>(),
@@ -90,7 +96,7 @@ function track(moduleId: string, exportId: string): void {
     set.add(exportId);
 }
 
-function build(entry: Entry, invocation: Invocation, impl: Function): DocumentFragment {
+function build(entry: Entry, invocation: Invocation, impl: Implementation): DocumentFragment {
     let fragment = clone(EMPTY_FRAGMENT),
         start = document.createComment('hmr'),
         end = document.createComment('hmr'),
@@ -129,7 +135,7 @@ function build(entry: Entry, invocation: Invocation, impl: Function): DocumentFr
     return fragment;
 }
 
-function forward(source: Function, target: Function): void {
+function forward(source: Implementation, target: Implementation): void {
     for (let own of Reflect.ownKeys(source)) {
         if (own === 'length' || own === 'name' || own === 'prototype' || own === 'arguments' || own === 'caller') {
             continue;
@@ -149,7 +155,7 @@ function forward(source: Function, target: Function): void {
 }
 
 // Gives the wrapper the implementation's arity, name and own properties
-function mirror(wrapper: Function, impl: Function): void {
+function mirror(wrapper: Implementation, impl: Implementation): void {
     for (let key of ['length', 'name'] as const) {
         try {
             Object.defineProperty(wrapper, key, {
@@ -167,16 +173,16 @@ function mirror(wrapper: Function, impl: Function): void {
 
 // Builds an implementation's content in a root of its own: owned by the instance's root while that is building, and
 // released through 'dispose' when a remount replaces it
-function mount(instance: Instance, impl: Function): unknown {
+function mount(instance: Instance, impl: Implementation): unknown {
     return root((dispose) => {
         own(instance);
         instance.dispose = dispose;
 
-        return Reflect.apply(impl, instance.invocation.thisArg, instance.invocation.args);
+        return Reflect.apply(impl, instance.invocation.thisArg, instance.invocation.args) as unknown;
     });
 }
 
-function register(kind: 'callable' | 'factory', moduleId: string, exportId: string, getImpl: () => Function): Function {
+function register(kind: 'callable' | 'factory', moduleId: string, exportId: string, getImpl: () => Implementation): Implementation {
     let entry = entryFor(moduleId, exportId, kind),
         impl = getImpl();
 
@@ -191,7 +197,7 @@ function register(kind: 'callable' | 'factory', moduleId: string, exportId: stri
                 throw new Error(`@esportsplus/template: hmr ${kind} invoked while its module is being replaced`);
             }
 
-            return kind === 'factory' ? build(entry, { args, thisArg: this }, current) : Reflect.apply(current, this, args);
+            return kind === 'factory' ? build(entry, { args, thisArg: this }, current) : Reflect.apply(current, this, args) as unknown;
         };
     }
     else {
@@ -275,7 +281,7 @@ const accept = (moduleId: string): boolean => {
     return true;
 };
 
-const callable = (moduleId: string, exportId: string, getImpl: () => Function): Function => register('callable', moduleId, exportId, getImpl);
+const callable: Register = (moduleId, exportId, getImpl) => register('callable', moduleId, exportId, getImpl as () => Implementation);
 
 const dispose = (moduleId: string): void => {
     pendingExports.set(moduleId, new Set());
@@ -303,7 +309,7 @@ const eager = (moduleId: string, exportId: string, builder: () => unknown): Docu
     return entry.fragment;
 };
 
-const factory = (moduleId: string, exportId: string, getImpl: () => Function): Function => register('factory', moduleId, exportId, getImpl);
+const factory: Register = (moduleId, exportId, getImpl) => register('factory', moduleId, exportId, getImpl as () => Implementation);
 
 const prune = (moduleId: string): void => {
     // oxlint-disable-next-line unicorn/no-useless-spread -- a snapshot: teardown removes entries while this loop runs

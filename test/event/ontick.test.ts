@@ -4,6 +4,7 @@ import type { Element } from '../../src/types';
 
 let callbacks: VoidFunction[] = [];
 
+// oxlint-disable-next-line standards/no-module-mocking -- frames run by hand: 'raf' is bound at import, which leaves nowhere to inject one
 vi.mock('../../src/utilities', async (importOriginal) => {
     let original = await importOriginal<typeof import('../../src/utilities')>();
 

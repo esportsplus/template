@@ -291,4 +291,3 @@ const selectorComparison = (expr: ts.Expression, reads?: Set<ts.Node>): Selector
 
 
 export { analyze, fold, isFunctionType, measure, partOf, readCalls, selectorComparison };
-export type { SelectorComparison };

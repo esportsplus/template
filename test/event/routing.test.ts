@@ -19,6 +19,7 @@ let callbacks: VoidFunction[] = [];
 // A compiled template's root element: the result itself for a single-root template, else its fragment's first child
 const top = (node: any) => node.nodeType === 11 ? node.firstChild : node;
 
+// oxlint-disable-next-line standards/no-module-mocking -- frames run by hand: 'raf' is bound at import, which leaves nowhere to inject one
 vi.mock('../../src/utilities', async (importOriginal) => {
     let original = await importOriginal<typeof import('../../src/utilities')>();
 

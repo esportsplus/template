@@ -11,7 +11,7 @@ document.body.appendChild(container);
 
 let pre = document.createElement('pre'),
     results = run(create(container), flush, () => {
-        void (container as HTMLElement).offsetHeight;
+        (container as HTMLElement).offsetHeight;
     });
 
 pre.id = 'results';

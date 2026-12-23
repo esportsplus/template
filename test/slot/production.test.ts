@@ -5,6 +5,7 @@ import type { Slot } from '../../src/slot/cleanup';
 
 
 // The production build of env: what a bundle without the development condition resolves
+// oxlint-disable-next-line standards/no-module-mocking -- stands in for the export condition a bundler resolves
 vi.mock('@esportsplus/template/env', () => ({ DEV: false }));
 
 

@@ -78,7 +78,7 @@ describe('compiler/transform', () => {
             let sourceFile = EMPTY;
             let code = result.replacements![0].generate(sourceFile, written);
 
-            expect(code).toBeTruthy();
+            expect(code).toMatch(/^template_\w+\(\)$/);
         });
 
         it('handles template with expression slot', async () => {

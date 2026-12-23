@@ -78,7 +78,7 @@ function outsideAttributeValues(html: string, transform: (html: string) => strin
     }
 
     let masked = html.replace(REGEX_TAG, tag =>
-        tag.replace(REGEX_QUOTED_VALUE, (quoted, quote, value) => {
+        tag.replace(REGEX_QUOTED_VALUE, (quoted: string, quote: string, value: string) => {
             if (!value) {
                 return quoted;
             }
@@ -519,4 +519,4 @@ const parse = (literals: string[]) => {
 
 
 export default { minify, parse };
-export type { AttributeMetadata, AttributePart };
+export type { AttributeMetadata };

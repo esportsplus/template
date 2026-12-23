@@ -9,6 +9,10 @@ import type { Owner, Slot } from './cleanup';
 import render from './render';
 
 
+// oxlint-disable-next-line typescript/no-explicit-any -- public signature: a slot takes a function of any parameters
+type Content = (...args: any[]) => any;
+
+
 function insert(anchor: Element, mode: number, node: Node) {
     if (mode === ANCHOR_MARKER) {
         anchor.after(node);
@@ -20,7 +24,7 @@ function insert(anchor: Element, mode: number, node: Node) {
 
 function unwrap(value: unknown): unknown {
     if (typeof value === 'function') {
-        return unwrap( value() );
+        return unwrap( (value as () => unknown)() );
     }
 
     if (value == null || value === false) {
@@ -47,7 +51,7 @@ class EffectSlot implements Slot {
     within: Owner | null;
 
 
-    constructor(anchor: Element, fn: ((...args: any[]) => any), mode: number = ANCHOR_MARKER) {
+    constructor(anchor: Element, fn: Content, mode: number = ANCHOR_MARKER) {
         this.anchor = anchor;
         this.disposer = null;
         this.mode = mode;
@@ -66,7 +70,7 @@ class EffectSlot implements Slot {
                 own(this);
 
                 let fallback = signal<unknown>(undefined),
-                    value = computed(() => (fn as (fallback: (content: Renderable<any>) => void) => Promise<Renderable<any>>)(
+                    value = computed(() => (fn as (fallback: (content: Renderable<unknown>) => void) => Promise<Renderable<unknown>>)(
                         (content) => write(fallback, content)
                     )) as Computed<unknown> & { pending: Computed<boolean> };
 

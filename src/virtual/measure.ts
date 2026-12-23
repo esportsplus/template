@@ -2,6 +2,13 @@ import { PACKAGE_NAME } from '../constants';
 import { Element } from '../types';
 
 
+// What the observer and a virtual slot keep on an element: rows have an index, a slot's viewport has none
+type Measured = {
+    [INDEX]?: number | undefined;
+    [SIZE]?: number;
+    [SLOT]?: Target;
+};
+
 type Target = {
     commit(): void;
     resized(index: number, height: number): void;
@@ -26,8 +33,8 @@ function instance(): ResizeObserver {
 
             for (let i = 0, n = entries.length; i < n; i++) {
                 let entry = entries[i],
-                    target = entry.target as any,
-                    slot = target[SLOT] as Target | undefined,
+                    target = entry.target as Measured,
+                    slot = target[SLOT],
                     viewport = target[INDEX] === undefined,
                     box = viewport
                         ? (entry.contentBoxSize && entry.contentBoxSize.length ? entry.contentBoxSize[0].blockSize : entry.contentRect.height)
@@ -44,7 +51,7 @@ function instance(): ResizeObserver {
                     slot.viewport(size);
                 }
                 else {
-                    slot.resized(target[INDEX] as number, size);
+                    slot.resized(target[INDEX]!, size);
                 }
 
                 touched.add(slot);
@@ -60,7 +67,7 @@ function instance(): ResizeObserver {
 }
 
 const observe = (element: Element, slot: Target, index?: number): void => {
-    let target = element as any;
+    let target = element as Measured;
 
     target[SLOT] = slot;
     target[INDEX] = index;
@@ -74,3 +81,4 @@ const unobserve = (element: Element): void => {
 
 
 export { INDEX, observe, SIZE, SLOT, unobserve };
+export type { Measured };

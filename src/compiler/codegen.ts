@@ -626,7 +626,7 @@ function generateTemplateCode(ctx: CodegenContext, { html, single, slots }: Pars
         for (let j = 0, m = names.length; j < m; j++) {
             let name = names[j];
 
-            if (name === TYPES.Attributes) {
+            if (name === (TYPES.Attributes as string)) {
                 let expr = expressions[index];
 
                 spread = true;
@@ -745,7 +745,7 @@ function getTemplateID(ctx: CodegenContext, html: string, single: boolean): stri
 // Keyed by the code with source copied as written: two copies of the same module-scoped source compose alike, since
 // every name in them resolves to the same module-level declaration
 function hoist(ctx: CodegenContext, code: string, name: string = 'options'): string {
-    let hoisted = ctx.hoisted ??= new Map(),
+    let hoisted = ctx.hoisted ??= new Map<string, { code: string; id: string }>(),
         key = resolve(ctx, code, written(ctx)),
         entry = hoisted.get(key);
 
@@ -1079,7 +1079,7 @@ async function prefetch(ctx: CodegenContext, templates: Artifacts['templates'], 
                 let expr = expressions[index],
                     name = names[k];
 
-                if (name === TYPES.Attributes) {
+                if (name === (TYPES.Attributes as string)) {
                     if (expr && !ts.isObjectLiteralExpression(expr)) {
                         spreads.push(expr);
                     }
@@ -1354,4 +1354,3 @@ const rewriteExpression = (ctx: CodegenContext, expr: ts.Expression): string => 
 
 
 export { generateCode, resolve, rewriteExpression };
-export type { CodegenContext, CodegenResult };

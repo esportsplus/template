@@ -5,7 +5,7 @@ import { reactive, read, root, signal, write } from '@esportsplus/reactivity';
 import * as runtime from '../../src';
 import { generateCode } from '../../src/compiler/codegen';
 import { findTemplateArtifacts } from '../../src/compiler/ts-parser';
-import { NAMESPACE } from '../../src/compiler/constants';
+import { NAMESPACE, TYPES } from '../../src/compiler/constants';
 import parser from '../../src/compiler/parser';
 import { prepended, written } from './written';
 
@@ -189,7 +189,7 @@ describe('compiled mixed attribute values', () => {
     it.each([' ', '\t', '\n'])('separates class marker groups on %j', async whitespace => {
         let parsed = parser.parse(['<div class="', whitespace, '"></div>']);
         let slot = parsed.slots![0];
-        if (slot.type !== 'attribute') throw new Error('Expected attribute');
+        if (slot.type !== TYPES.Attribute) throw new Error('Expected attribute');
         expect(slot.attributes.parts[0].group).not.toBe(slot.attributes.parts[1].group);
     });
 

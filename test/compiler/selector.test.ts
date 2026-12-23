@@ -100,7 +100,7 @@ describe('compiler/selector', () => {
         it('adds a signal import from @esportsplus/reactivity when a rewrite fired', async () => {
             expect(
                 await signalIntent("let x = html`<div class=${() => read(sel) === row.id ? 'x' : ''}></div>`;")
-            ).toBeDefined();
+            ).toEqual({ add: ['signal'], package: '@esportsplus/reactivity' });
         });
 
         it('does not add a signal import when no rewrite fired', async () => {
