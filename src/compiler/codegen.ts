@@ -1,5 +1,5 @@
 import { ts } from '@esportsplus/typescript';
-import { ast, checker as checkers, uid } from '@esportsplus/typescript/compiler';
+import { checker as checkers, uid } from '@esportsplus/typescript/compiler';
 import type { Prepend, ReplacementIntent, Text } from '@esportsplus/typescript/compiler';
 import { ANCHOR_SOLE } from '../constants';
 import parse from '../event/parse';
@@ -68,6 +68,14 @@ type ParseResult = ReturnType<typeof parser.parse>;
 type Prefolded = { expressions: ts.Expression[]; literals: string[] };
 
 type Range = { end: number; start: number };
+
+// Ranges in the order they start, `ends[i]` the furthest end among the first i + 1
+type Ranges = { ends: number[]; starts: number[] };
+
+// A place slot paths pass through: the step down to it, the steps on from it, and the variable declared for its
+// element. Paths share their common steps, so a template's slots cost what its nodes do, however many siblings or
+// levels each path spells out.
+type Step = { children: Map<string, Step>; name: string; parent: Step | null; step: string; visited: boolean };
 
 type Variant = Awaited<ReturnType<typeof specialize>>[number];
 
@@ -235,39 +243,29 @@ function collectNestedReplacements(ctx: CodegenContext, node: ts.Node, replaceme
     node.forEachChild(child => collectNestedReplacements(ctx, child, replacements, childObserver));
 }
 
-// Declares the element at the first 'length' steps of 'path', walking from its deepest declared ancestor
-function declareElement(declarations: string[], elements: Map<string, string>, path: string[], length: number): void {
-    let key = path.slice(0, length).join('.');
-
-    if (elements.has(key)) {
+// Declares the element at 'node', walking from its deepest declared ancestor
+function declareElement(declarations: string[], node: Step): void {
+    if (node.name) {
         return;
     }
 
-    let start = 0,
-        value = elements.get('')!;
+    let from: Step = node,
+        steps: string[] = [];
 
-    for (let j = length - 1; j > 0; j--) {
-        let prefix = elements.get(path.slice(0, j).join('.'));
-
-        if (prefix) {
-            start = j;
-            value = prefix;
-            break;
-        }
+    while (!from.name) {
+        steps.push(from.step);
+        from = from.parent!;
     }
 
-    for (let j = start; j < length; j++) {
-        value += `.${path[j]}`;
+    let last = steps.length - 1,
+        parts: string[] = ['('.repeat(last), from.name];
 
-        if (j < length - 1) {
-            value = `(${value}! as ${NAMESPACE}.Element)`;
-        }
+    for (let i = last; i > 0; i--) {
+        parts.push(`.${steps[i]}! as ${NAMESPACE}.Element)`);
     }
 
-    let name = uid('element');
-
-    declarations.push(`${name} = ${value} as ${NAMESPACE}.Element`);
-    elements.set(key, name);
+    node.name = uid('element');
+    declarations.push(`${node.name} = ${parts.join('')}.${steps[0]} as ${NAMESPACE}.Element`);
 }
 
 // A token standing for the node's source as it is composed when the output is generated (see resolve())
@@ -306,20 +304,24 @@ function expand(ctx: CodegenContext, { nested, node, shorthand }: Deferred, text
         return composed;
     }
 
-    let found = new Set<Nested>();
+    let codes = new Map<ts.Node, Nested>(),
+        found = new Set<Nested>();
+
+    for (let i = 0, n = nested.length; i < n; i++) {
+        codes.set(nested[i].node, nested[i]);
+    }
 
     composed = composed.replace(REGEX_MARKER, (_, index: string) => {
-        let target = ctx.nested![Number(index)].node;
+        let target = ctx.nested![Number(index)].node,
+            rewrite = codes.get(target);
 
-        for (let i = 0, n = nested.length; i < n; i++) {
-            if (nested[i].node === target) {
-                found.add(nested[i]);
-
-                return resolve(ctx, nested[i].code, text);
-            }
+        if (!rewrite) {
+            throw new Error(`${PACKAGE_NAME}: ${location(ctx, target)} nested rewrite surfaced outside the expression it belongs to`);
         }
 
-        throw new Error(`${PACKAGE_NAME}: ${location(ctx, target)} nested rewrite surfaced outside the expression it belongs to`);
+        found.add(rewrite);
+
+        return resolve(ctx, rewrite.code, text);
     });
 
     if (found.size === nested.length) {
@@ -533,12 +535,9 @@ function generateTemplateCode(ctx: CodegenContext, { html, single, slots }: Pars
     let block = ctx.expression !== templateNode && (isArrowExpressionBody(templateNode) || isReturned(templateNode)),
         code: string[] = [],
         declarations: string[] = [],
-        elements = new Map<string, string>(),
         index = 0,
-        keys: string[] = [],
+        nodes: Step[] = [],
         offsets: number[] = [],
-        // A single-root template clones its root element, so every path starts below the root's own first step
-        paths = slots.map(slot => single ? slot.path.slice(1) : slot.path),
         root = uid('root'),
         texts: string[] = [];
 
@@ -547,42 +546,49 @@ function generateTemplateCode(ctx: CodegenContext, { html, single, slots }: Pars
     let text = (i: number) => texts[i] ??= (expressions[i] ? rewriteExpression(ctx, expressions[i]) : 'undefined');
 
     declarations.push(`${root} = ${getTemplateID(ctx, html, single)}()${single ? ` as ${NAMESPACE}.Element` : ''}`);
-    elements.set('', root);
 
-    // Where two or more slot paths part, the ancestor they share is declared once, so none of them walks it again
-    let branches = new Map<string, Set<string>>();
+    let start: Step = { children: new Map(), name: root, parent: null, step: '', visited: true };
 
     for (let i = 0, n = slots.length; i < n; i++) {
-        let path = paths[i];
+        let node = start,
+            path = slots[i].path;
 
-        for (let j = 1, m = path.length; j < m; j++) {
-            let prefix = path.slice(0, j).join('.'),
-                next = branches.get(prefix);
+        // A single-root template clones its root element, so every path starts below the root's own first step
+        for (let j = single ? 1 : 0, m = path.length; j < m; j++) {
+            let next = node.children.get(path[j]);
 
             if (!next) {
-                next = new Set();
-                branches.set(prefix, next);
+                next = { children: new Map(), name: '', parent: node, step: path[j], visited: false };
+                node.children.set(path[j], next);
             }
 
-            next.add(path[j]);
+            node = next;
         }
+
+        nodes[i] = node;
     }
 
     for (let i = 0, n = slots.length; i < n; i++) {
-        let path = paths[i],
-            slot = slots[i];
+        let slot = slots[i],
+            shared: Step[] = [];
 
-        keys[i] = path.join('.');
         offsets[i] = index;
         index += slot.type === TYPES.Attribute ? slot.attributes.names.length : 1;
 
-        for (let j = 1, m = path.length; j < m; j++) {
-            if (branches.get(path.slice(0, j).join('.'))!.size > 1) {
-                declareElement(declarations, elements, path, j);
+        // Where two or more slot paths part, the ancestor they share is declared once, so none of them walks it again
+        for (let node = nodes[i].parent; node && !node.visited; node = node.parent) {
+            node.visited = true;
+
+            if (node.children.size > 1) {
+                shared.push(node);
             }
         }
 
-        declareElement(declarations, elements, path, path.length);
+        for (let j = shared.length - 1; j >= 0; j--) {
+            declareElement(declarations, shared[j]);
+        }
+
+        declareElement(declarations, nodes[i]);
     }
 
     code.push(block ? '{' : `(() => {`, `let ${declarations.join(',\n')};`);
@@ -591,7 +597,7 @@ function generateTemplateCode(ctx: CodegenContext, { html, single, slots }: Pars
         let slot = slots[i];
 
         if (slot.type !== TYPES.Attribute) {
-            code.push(generateNodeBinding(ctx, elements.get(keys[i])!, expressions[offsets[i]], text.bind(null, offsets[i]), slot.mode));
+            code.push(generateNodeBinding(ctx, nodes[i].name, expressions[offsets[i]], text.bind(null, offsets[i]), slot.mode));
         }
     }
 
@@ -604,7 +610,7 @@ function generateTemplateCode(ctx: CodegenContext, { html, single, slots }: Pars
             continue;
         }
 
-        let element = elements.get(keys[i])!,
+        let element = nodes[i].name,
             index = offsets[i],
             lists: Record<string, string[]> = { class: [], style: [] },
             names = slot.attributes.names,
@@ -1162,6 +1168,21 @@ function prefoldCached(ctx: CodegenContext, node: ts.Node, literals: string[], e
     return result;
 }
 
+function ranges(list: Range[]): Ranges {
+    let ends: number[] = [],
+        furthest = -1,
+        sorted = [...list].sort((a, b) => a.start - b.start),
+        starts: number[] = [];
+
+    for (let i = 0, n = sorted.length; i < n; i++) {
+        furthest = Math.max(furthest, sorted[i].end);
+        ends.push(furthest);
+        starts.push(sorted[i].start);
+    }
+
+    return { ends, starts };
+}
+
 // Generated code with every token replaced by its node's composed source (see expand())
 function resolve(ctx: CodegenContext, code: string, text: Text): string {
     return code.replace(REGEX_TOKEN, (_, index: string) => expand(ctx, ctx.deferred![Number(index)], text));
@@ -1170,6 +1191,25 @@ function resolve(ctx: CodegenContext, code: string, text: Text): string {
 // Source as it is written, composing nothing
 function written(ctx: CodegenContext): Text {
     return (node) => node.getText(ctx.sourceFile);
+}
+
+// Whether one of the ranges holds the whole of start..end: of those starting at or before it, the furthest-reaching does
+function within({ ends, starts }: Ranges, start: number, end: number): boolean {
+    let high = starts.length,
+        low = 0;
+
+    while (low < high) {
+        let middle = (low + high) >> 1;
+
+        if (starts[middle] <= start) {
+            low = middle + 1;
+        }
+        else {
+            high = middle;
+        }
+    }
+
+    return low > 0 && ends[low - 1] >= end;
 }
 
 function zip<K, V>(keys: K[], values: V[]): Map<K, V> {
@@ -1206,6 +1246,7 @@ const generateCode = async ({ calls, constants, sites, templates }: Artifacts, s
             templates: new Map()
         },
         inner: Range[] = [],
+        lowered: Range[] = [],
         prepend: Prepend[] = [],
         replacements: ReplacementIntent[] = [],
         templateRanges: Range[] = [];
@@ -1222,23 +1263,30 @@ const generateCode = async ({ calls, constants, sites, templates }: Artifacts, s
         }
     }
 
-    let roots: { code: string; node: ts.Node }[] = [];
+    let emitted = ranges(inner),
+        furthest = -1,
+        outer = ranges(templateRanges),
+        roots: { code: string; node: ts.Node }[] = [];
 
     for (let i = 0, n = calls.length; i < n; i++) {
         let { end, entrypoint, node, start } = calls[i];
 
-        if (ast.inRange(templateRanges, start, end) || ast.inRange(inner, start, end)) {
+        // Calls come in source order, so every lowered one starts at or before this one
+        if (end <= furthest || within(outer, start, end) || within(emitted, start, end)) {
             continue;
         }
 
-        inner.push({ end, start });
+        furthest = end;
+        lowered.push({ end, start });
         roots.push({ code: generateSlotCode(ctx, node, entrypoint, false), node });
     }
+
+    let calling = ranges(lowered);
 
     for (let i = 0, n = templates.length; i < n; i++) {
         let { end, node, start } = templates[i];
 
-        if (ast.inRange(inner, start, end)) {
+        if (within(emitted, start, end) || within(calling, start, end)) {
             continue;
         }
 

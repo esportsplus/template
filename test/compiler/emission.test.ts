@@ -43,6 +43,29 @@ afterEach(() => document.body.replaceChildren());
 
 
 describe('compiler emission', () => {
+    describe('scale', () => {
+        // The declarations a template needs grow with its elements, not with the length of every path to them
+        it('walks each shared ancestor of a template of 1000 slots once', async () => {
+            let { output, value } = await compile('let value = html`<div>' + '<p title="${x}">${x}</p>'.repeat(1000) + '</div>`;', { x: 'v' });
+
+            expect(value.querySelectorAll('p[title="v"]').length).toBe(1000);
+            expect(value.textContent).toBe('v'.repeat(1000));
+            expect(output.length).toBeLessThan(400000);
+        });
+
+        it('lowers calls and templates nested in each other once, at any depth and position', async () => {
+            let { result } = await compile([
+                'let value: unknown;',
+                'const list = (a: any) => html.reactive(a, (b: any) => html`<i>${html.reactive(b, (c: any) => html`<b>${c}</b>`)}</i>`);',
+                'const wrap = (a: any) => html`<ul>${html.reactive(a, (b: any) => html`<li>${b}</li>`)}</ul>`;',
+                'const after = (a: any) => [html.reactive(a, (b: any) => html`<u>${b}</u>`), html`<s>${a}</s>`];'
+            ].join('\n'));
+
+            // list's outer call, wrap's template, after's call and its template
+            expect(result.replacements).toHaveLength(4);
+        });
+    });
+
     describe('template text', () => {
         it('keeps a backslash in text', async () => {
             let { value } = await compile(String.raw`let value = html` + '`<code>C:\\\\temp</code>`;');
